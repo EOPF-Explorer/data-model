@@ -1511,6 +1511,11 @@ def add_s3_olci_optimization_commands(subparsers: argparse._SubParsersAction) ->
 
 def convert_s3_olci_optimized_command(args: argparse.Namespace) -> None:
     """Execute S3 OLCI optimized conversion command."""
+    if args.output_grid != "native":
+        raise NotImplementedError(
+            "--output-grid is not available for Sentinel-3 OLCI at this time: the product "
+            "stays on the instrument grid."
+        )
     dt_input = open_source_datatree(str(args.input_path), mask_and_scale=False)
     convert_olci_optimized(
         dt_input,

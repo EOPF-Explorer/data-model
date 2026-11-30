@@ -249,6 +249,11 @@ class GeoZarrWriter(EOWriter):
                 "int32/uint32 variables (lat/lon, geometry angles) do not round-trip through "
                 "the float32 decoding of the scale_offset codecs. Use the CF layout (default)."
             )
+        if selected_pipeline == "s3-olci-optimized" and output_grid != "native":
+            raise NotImplementedError(
+                "output_grid is not available for Sentinel-3 OLCI at this time: the product "
+                "stays on the instrument grid. Use output_grid='native' (default)."
+            )
         if selected_pipeline == "generic" and groups is None:
             raise ValueError(
                 "The generic GeoZarr pipeline requires the 'groups' option naming the "

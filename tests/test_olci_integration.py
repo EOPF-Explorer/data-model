@@ -630,12 +630,12 @@ def test_convert_olci_spatial_chunk_applied(
 
 
 def test_convert_olci_enable_sharding(tmp_path: pathlib.Path) -> None:
-    """With `enable_sharding`, every array is sharded around `spatial_chunk` inner chunks.
+    """With `enable_sharding`, every multi-chunk array is sharded around `spatial_chunk` inner chunks.
 
     Inner chunks are `spatial_chunk` capped at the dim size; shards cover the
     array rounded up to whole inner chunks. That includes the 2-D lat/lon of
     every pyramid level and copied group; only 1-D dimension coordinates
-    (e.g. `removed_pixels`) stay unsharded. Sharding only changes the layout:
+    (e.g. `removed_pixels`) and arrays that fit in one chunk stay unsharded. Sharding only changes the layout:
     the stored values equal those of the unsharded conversion.
     """
     sharded = str(tmp_path / "sharded.zarr")
@@ -650,6 +650,10 @@ def test_convert_olci_enable_sharding(tmp_path: pathlib.Path) -> None:
         assert arr.chunks == inner, path
         name = path.rsplit("/", 1)[-1]
         if arr.metadata.dimension_names == (name,):  # type: ignore[union-attr]
+            continue
+        if arr.shape == inner:
+            # An array that fits in one chunk is not sharded (see #357).
+            assert "ShardingCodec" not in _codec_names(arr), path
             continue
         if "ShardingCodec" not in _codec_names(arr):
             unsharded.append(path)
