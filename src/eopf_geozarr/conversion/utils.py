@@ -401,10 +401,8 @@ def updated_root_consolidation(
             )
             dt_input.attrs.setdefault("stac_discovery", {})["assets"] = {}
         else:
-            log.warning(
-                log.info(
-                    "SLC root stac_discovery/assets reference all bursts, so no purge is triggered."
-                )
+            log.info(
+                "SLC root stac_discovery/assets reference all bursts, so no purge is triggered."
             )
 
     # define which groups are scanned for adding the `stac_discovery`/`assets`, similar structure as the `additional_consolidate_paths`

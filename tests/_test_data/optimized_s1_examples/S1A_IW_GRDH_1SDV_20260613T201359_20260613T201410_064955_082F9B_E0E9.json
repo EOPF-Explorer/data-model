@@ -236,7 +236,7 @@
         "processing:software": {
           "COMMON_PFSD": "3.0.0",
           "EOPF_CPM": "3.0.0",
-          "EOPF_GEOZARR": "v0.13.1-12-gf00eedd-dirty",
+          "EOPF_GEOZARR": "v0.13.1-15-gd0e37e0-dirty",
           "EOPF_MAPPING": "1.0.0",
           "EOPF_MODEL": "1.0.0",
           "SPECIFIC_PFSD": "4.1.0",
@@ -3857,7 +3857,7 @@
             "processing:facility": "S1A-PS",
             "processing:lineage": "systematic",
             "processing:software": {
-              "EOPF_GEOZARR": "v0.13.1-12-gf00eedd-dirty",
+              "EOPF_GEOZARR": "v0.13.1-15-gd0e37e0-dirty",
               "Sentinel-1 IPF": "004.03"
             },
             "processing:version": "1.0.0",
@@ -4037,43 +4037,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          2,
-                          13,
-                          655
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 4
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 4
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float32",
@@ -4118,43 +4094,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          2,
-                          13,
-                          655
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 4
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 4
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float32",
@@ -4239,42 +4191,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          2,
-                          13
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 8
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 8
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float64",
@@ -4317,43 +4246,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          2,
-                          13,
-                          655
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 8
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 8
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float64",
@@ -4396,42 +4301,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          2,
-                          13
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 12
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 12
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": {
@@ -4478,42 +4360,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          2,
-                          13
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 8
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 8
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float64",
@@ -4602,41 +4461,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          10
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 8
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 8
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float64",
@@ -4674,41 +4511,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          10
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 4
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 4
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float32",
@@ -4746,41 +4561,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          10
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 4
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 4
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float32",
@@ -4818,41 +4611,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          10
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 4
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 4
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float32",
@@ -4890,41 +4661,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          10
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 4
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 4
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float32",
@@ -4963,41 +4712,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          10
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 8
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 8
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float64",
@@ -5036,41 +4763,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          10
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 8
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 8
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float64",
@@ -5109,41 +4814,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          10
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 8
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 8
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float64",
@@ -5182,41 +4865,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          10
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 8
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 8
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float64",
@@ -5255,41 +4916,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          10
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 8
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 8
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float64",
@@ -5377,42 +5016,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          2,
-                          15
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 8
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 8
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float64",
@@ -5455,43 +5071,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          2,
-                          15,
-                          9
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 8
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 8
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float64",
@@ -5576,42 +5168,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          2,
-                          15
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 8
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 8
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float64",
@@ -5653,42 +5222,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          2,
-                          15
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 8
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 8
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float64",
@@ -5731,43 +5277,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          2,
-                          15,
-                          9
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 8
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 8
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float64",
@@ -5859,43 +5381,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          2,
-                          12,
-                          3
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 4
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 4
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float32",
@@ -5938,42 +5436,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          2,
-                          12
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 8
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 8
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float64",
@@ -6013,40 +5488,17 @@
                   },
                   "codecs": [
                     {
+                      "name": "bytes"
+                    },
+                    {
                       "configuration": {
-                        "chunk_shape": [
-                          2,
-                          12
-                        ],
-                        "codecs": [
-                          {
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 1
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 1
                       },
-                      "name": "sharding_indexed"
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "bool",
@@ -6122,40 +5574,17 @@
                   },
                   "codecs": [
                     {
+                      "name": "bytes"
+                    },
+                    {
                       "configuration": {
-                        "chunk_shape": [
-                          2,
-                          12
-                        ],
-                        "codecs": [
-                          {
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 1
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 1
                       },
-                      "name": "sharding_indexed"
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "bool",
@@ -6195,40 +5624,17 @@
                   },
                   "codecs": [
                     {
+                      "name": "bytes"
+                    },
+                    {
                       "configuration": {
-                        "chunk_shape": [
-                          2,
-                          12
-                        ],
-                        "codecs": [
-                          {
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 1
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 1
                       },
-                      "name": "sharding_indexed"
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "bool",
@@ -6270,43 +5676,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          2,
-                          12,
-                          3
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 4
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 4
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float32",
@@ -6391,42 +5773,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          2,
-                          12
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 8
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 8
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float64",
@@ -6513,43 +5872,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          2,
-                          5,
-                          21
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 8
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 8
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "int64",
@@ -6591,43 +5926,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          2,
-                          5,
-                          21
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 8
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 8
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float64",
@@ -6707,43 +6018,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          2,
-                          5,
-                          21
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 8
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 8
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float64",
@@ -6785,43 +6072,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          2,
-                          5,
-                          21
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 8
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 8
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float64",
@@ -6863,43 +6126,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          2,
-                          5,
-                          21
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 8
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 8
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float64",
@@ -6941,43 +6180,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          2,
-                          5,
-                          21
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 8
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 8
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float64",
@@ -7060,43 +6275,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          2,
-                          5,
-                          21
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 8
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 8
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float64",
@@ -7229,42 +6420,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          15,
-                          3
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 8
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 8
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float64",
@@ -7306,42 +6474,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          15,
-                          3
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 8
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 8
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float64",
@@ -7643,43 +6788,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          2,
-                          14,
-                          638
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 4
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 4
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float32",
@@ -7723,43 +6844,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          2,
-                          14,
-                          638
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 4
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 4
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float32",
@@ -7803,43 +6900,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          2,
-                          14,
-                          638
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 4
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 4
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float32",
@@ -7962,43 +7035,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          2,
-                          14,
-                          638
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 4
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 4
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float32",
@@ -8087,42 +7136,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          2,
-                          3
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 8
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 8
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float64",
@@ -8163,42 +7189,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          2,
-                          3
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 8
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 8
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float64",
@@ -8239,42 +7242,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          2,
-                          3
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 8
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 8
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float64",
@@ -8315,42 +7295,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          2,
-                          3
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 8
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 8
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float64",
@@ -8392,43 +7349,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          2,
-                          786,
-                          3
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 8
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 8
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float64",
@@ -8640,43 +7573,19 @@
                   "codecs": [
                     {
                       "configuration": {
-                        "chunk_shape": [
-                          2,
-                          14,
-                          640
-                        ],
-                        "codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "configuration": {
-                              "blocksize": 0,
-                              "clevel": 3,
-                              "cname": "zstd",
-                              "shuffle": "shuffle",
-                              "typesize": 4
-                            },
-                            "name": "blosc"
-                          }
-                        ],
-                        "index_codecs": [
-                          {
-                            "configuration": {
-                              "endian": "little"
-                            },
-                            "name": "bytes"
-                          },
-                          {
-                            "name": "crc32c"
-                          }
-                        ],
-                        "index_location": "end"
+                        "endian": "little"
                       },
-                      "name": "sharding_indexed"
+                      "name": "bytes"
+                    },
+                    {
+                      "configuration": {
+                        "blocksize": 0,
+                        "clevel": 3,
+                        "cname": "zstd",
+                        "shuffle": "shuffle",
+                        "typesize": 4
+                      },
+                      "name": "blosc"
                     }
                   ],
                   "data_type": "float32",
