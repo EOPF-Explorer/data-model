@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-import subprocess
+import importlib
+import socket
 import sys
 
 import numpy as np
@@ -41,22 +42,34 @@ def test_grouplike(obj: AnyGroupSpec_V3 | AnyGroupSpec_V2) -> None:
     assert isinstance(obj, GroupLike)
 
 
-def test_import_makes_no_network_call() -> None:
+class NetworkUsedError(BaseException):
+    """A BaseException, so an `except OSError` fallback in the package cannot hide the call."""
+
+
+def test_import_makes_no_network_call(monkeypatch: pytest.MonkeyPatch) -> None:
     """
     Importing the package must not touch the network (#265).
 
-    Runs in a fresh interpreter because the package is already imported here. The
-    stub raises a BaseException so an `except OSError` fallback cannot hide the call.
+    The package is already imported here, so re-import it from scratch with the network
+    stubbed out. monkeypatch puts the original modules back afterwards, so later tests
+    keep the same classes.
     """
-    code = (
-        "import socket\n"
-        "class NetworkUsed(BaseException): pass\n"
-        "def deny(*args, **kwargs): raise NetworkUsed(args)\n"
-        "socket.getaddrinfo = deny\n"
-        "socket.socket.connect = deny\n"
-        "import eopf_geozarr\n"
-    )
-    subprocess.run([sys.executable, "-c", code], check=True)
+
+    def deny(*args: object, **kwargs: object) -> None:
+        raise NetworkUsedError(args)
+
+    def ours() -> list[str]:
+        return [name for name in sys.modules if name.partition(".")[0] == "eopf_geozarr"]
+
+    for name in ours():
+        monkeypatch.delitem(sys.modules, name)
+    monkeypatch.setattr(socket, "getaddrinfo", deny)
+    monkeypatch.setattr(socket.socket, "connect", deny)
+    try:
+        importlib.import_module("eopf_geozarr")
+    finally:
+        for name in ours():
+            del sys.modules[name]
 
 
 def test_multiscales_round_trip() -> None:
