@@ -5,6 +5,7 @@ Tests the new simplified approach that uses only xarray and proper metadata cons
 """
 
 import json
+import uuid
 from pathlib import Path
 from typing import cast
 from unittest.mock import Mock, patch
@@ -12,13 +13,20 @@ from unittest.mock import Mock, patch
 import numpy as np
 import pytest
 import xarray as xr
+import zarr
+from zarr.core.group import ConsolidatedMetadata
 
+from eopf_geozarr.conversion.utils import (
+    add_multiscale_pyramids_to_stac_metadata,
+    updated_root_consolidation,
+    write_store_geo_metadata,
+)
 from eopf_geozarr.s2_optimization.s2_converter import (
+    _multiscale_paths,
     _validate_s2_input,
+    add_s2_stac_assets,
     convert_s2_optimized,
     initialize_crs_from_dataset,
-    simple_root_consolidation,
-    write_store_root_bbox,
 )
 
 
@@ -216,44 +224,125 @@ class TestCRSInitialization:
         assert crs.to_epsg() == 32632
 
 
-def test_simple_root_consolidation_success(tmp_path: Path) -> None:
+@pytest.mark.parametrize("store", ["local", "memory"])
+def test_updated_root_consolidation_success(tmp_path: Path, store: str) -> None:
     """
-    Test that simple_root_consolidation produces consolidated metadata at the root, and for the
-    measurements/reflectance group, but not for other groups.
+    Test that updated_root_consolidation consolidates the root and each group passed in
+    `additional_consolidate_paths` (here the reflectance and an auxiliary pyramid), but
+    not other groups. Also runs on an fsspec store, where a `//` in a group path fails.
     """
-
-    datasets = {
+    # `None` marks the pyramid parent groups, as returned by `generic_multiscales`
+    datasets: dict[str, xr.Dataset | None] = {
         "/measurements/reflectance/r10m": xr.Dataset(),
+        "/measurements/reflectance": None,
+        "/conditions/mask/l2a_classification/r20m": xr.Dataset(),
+        "/conditions/mask/l2a_classification": None,
         "/quality/atmosphere": xr.Dataset(),
     }
 
-    [
-        v.to_zarr(
-            str(tmp_path / f"test.zarr{k}/"),
-            mode="a",
-            zarr_format=3,
-            consolidated=False,
-        )
-        for k, v in datasets.items()
-    ]
-
-    simple_root_consolidation(output_path=str(tmp_path / "test.zarr"), datasets=datasets)
-
-    root_z_meta = json.loads((tmp_path / "test.zarr/zarr.json").read_text())
-    reflectance_zmeta = json.loads(
-        (tmp_path / "test.zarr/measurements/reflectance/zarr.json").read_text()
+    # Write every group into one store, as the pipeline does: zarr then creates
+    # the root and all parent groups, which `updated_root_consolidation` expects.
+    output_path = (
+        str(tmp_path / "test.zarr") if store == "local" else f"memory://{uuid.uuid4().hex}.zarr"
     )
-    atmos_zmeta = json.loads((tmp_path / "test.zarr/quality/zarr.json").read_text())
+    for k, v in datasets.items():
+        if v is not None:
+            v.to_zarr(output_path, group=k.lstrip("/"), mode="a", zarr_format=3, consolidated=False)
+    zarr.open_group(f"{output_path}/measurements/reflectance", mode="r+").attrs["title"] = "refl"
 
-    assert "consolidated_metadata" in root_z_meta
-    assert isinstance(root_z_meta["consolidated_metadata"], dict)
-    assert "consolidated_metadata" in reflectance_zmeta
-    assert isinstance(reflectance_zmeta["consolidated_metadata"], dict)
-    if "consolidated_metadata" in atmos_zmeta:
-        assert atmos_zmeta["consolidated_metadata"] is None
+    updated_root_consolidation(
+        dt_input=xr.DataTree(),
+        output_path=output_path,
+        datasets=datasets,
+        additional_consolidate_paths=[
+            "/measurements/reflectance",
+            "/conditions/mask/l2a_classification",
+        ],
+    )
+
+    def consolidated_metadata(group_path: str) -> ConsolidatedMetadata | None:
+        group = zarr.open_group(f"{output_path}/{group_path}".rstrip("/"), mode="r")
+        return group.metadata.consolidated_metadata
+
+    root_consolidated = consolidated_metadata("")
+    assert root_consolidated is not None
+    for group_path, level in [
+        ("measurements/reflectance", "r10m"),
+        ("conditions/mask/l2a_classification", "r20m"),
+    ]:
+        group_consolidated = consolidated_metadata(group_path)
+        assert group_consolidated is not None, f"{group_path}: not consolidated"
+        assert level in group_consolidated.metadata
+    assert consolidated_metadata("quality") is None
+
+    # Order guard: the root is consolidated last, so its view of the reflectance
+    # group has the same attributes as the group itself.
+    reflectance = zarr.open_group(
+        f"{output_path}/measurements/reflectance", mode="r", use_consolidated=False
+    )
+    root_view = root_consolidated.flattened_metadata["measurements/reflectance"]
+    assert root_view.attributes == reflectance.metadata.attributes == {"title": "refl"}
 
 
-def test_write_store_root_bbox_reprojects_utm_to_wgs84(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "aux_groups",
+    [
+        (
+            "/conditions/mask/l2a_classification",
+            "/quality/probability",
+            "/quality/atmosphere",
+            "/conditions/mask/l1c_classification",
+        ),
+        ("/conditions/mask/l1c_classification",),
+    ],
+    ids=["all", "l1c_classification_only"],
+)
+def test_updated_root_consolidation_aux_multiscales(
+    tmp_path: Path, aux_groups: tuple[str, ...]
+) -> None:
+    """Each written auxiliary pyramid gets its own consolidated metadata listing its levels.
+
+    Pyramids missing from `datasets` (e.g. an L2A product whose processing baseline
+    lacks a group) are not passed on for consolidation.
+    """
+    output_path = tmp_path / "test.zarr"
+    levels = ("r60m", "r120m")
+    datasets = {"/measurements/reflectance/r10m": xr.Dataset()}
+    for base_path in aux_groups:
+        for level in levels:
+            datasets[f"{base_path}/{level}"] = xr.Dataset({"b00": (["y", "x"], np.zeros((2, 2)))})
+
+    # Write every group into one store, as the pipeline does.
+    for k, v in datasets.items():
+        v.to_zarr(output_path, group=k.lstrip("/"), mode="a", zarr_format=3, consolidated=False)
+
+    dt_input = xr.DataTree(name="S2A_MSIL2A_20250811T112131")
+    updated_root_consolidation(
+        dt_input=dt_input,
+        output_path=str(output_path),
+        datasets=datasets,
+        additional_consolidate_paths=_multiscale_paths(dt_input, datasets),
+    )
+
+    for base_path in aux_groups:
+        zmeta = json.loads((output_path / base_path.lstrip("/") / "zarr.json").read_text())
+        consolidated = zmeta.get("consolidated_metadata")
+        assert isinstance(consolidated, dict), f"{base_path}: not consolidated"
+        assert set(consolidated["metadata"]) >= {
+            *levels,
+            *(f"{level}/b00" for level in levels),
+        }, f"{base_path}: {sorted(consolidated['metadata'])}"
+
+    # The reflectance pyramid is consolidated through the same list.
+    zmeta = json.loads((output_path / "measurements/reflectance/zarr.json").read_text())
+    assert "r10m" in zmeta["consolidated_metadata"]["metadata"]
+
+    for base_path in ("/quality/probability", "/quality/atmosphere"):
+        if base_path not in aux_groups:
+            assert not (output_path / base_path.lstrip("/")).exists()
+
+
+def test_write_store_geo_metadata_reprojects_utm_to_wgs84(tmp_path: Path) -> None:
     """Store-root bbox unions child-group bboxes and outputs EPSG:4326 coords."""
     import zarr
 
@@ -264,7 +353,7 @@ def test_write_store_root_bbox_reprojects_utm_to_wgs84(tmp_path: Path) -> None:
     child.attrs["spatial:bbox"] = [300000.0, 4890240.0, 409800.0, 5000040.0]
     child.attrs["proj:code"] = "EPSG:32632"
 
-    write_store_root_bbox(str(store_path))
+    write_store_geo_metadata(str(store_path))
 
     root_attrs = dict(zarr.open_group(store_path, mode="r").attrs)
     bbox = root_attrs["spatial:bbox"]
@@ -281,7 +370,7 @@ def test_write_store_root_bbox_reprojects_utm_to_wgs84(tmp_path: Path) -> None:
     assert root_attrs["proj:code"] == "EPSG:4326"
 
 
-def test_write_store_root_bbox_unions_multiple_children(tmp_path: Path) -> None:
+def test_write_store_geo_metadata_unions_multiple_children(tmp_path: Path) -> None:
     """Store-root bbox is the union across multiple child-group footprints."""
     import zarr
 
@@ -294,14 +383,14 @@ def test_write_store_root_bbox_unions_multiple_children(tmp_path: Path) -> None:
     b.attrs["spatial:bbox"] = [2.0, 2.0, 3.0, 3.0]
     b.attrs["proj:code"] = "EPSG:4326"
 
-    write_store_root_bbox(str(store_path))
+    write_store_geo_metadata(str(store_path))
 
     root_attrs = dict(zarr.open_group(store_path, mode="r").attrs)
     assert root_attrs["spatial:bbox"] == [0.0, 0.0, 3.0, 3.0]
     assert root_attrs["proj:code"] == "EPSG:4326"
 
 
-def test_write_store_root_bbox_densifies_edges(tmp_path: Path) -> None:
+def test_write_store_geo_metadata_densifies_edges(tmp_path: Path) -> None:
     """Reprojection uses transform_bounds, not just the two diagonal corners."""
     import zarr
 
@@ -311,7 +400,7 @@ def test_write_store_root_bbox_densifies_edges(tmp_path: Path) -> None:
     child.attrs["spatial:bbox"] = [699960.0, 4890240.0, 809760.0, 5000040.0]
     child.attrs["proj:code"] = "EPSG:32632"
 
-    write_store_root_bbox(str(store_path))
+    write_store_geo_metadata(str(store_path))
 
     bbox = dict(zarr.open_group(store_path, mode="r").attrs)["spatial:bbox"]
     assert isinstance(bbox, list)
@@ -322,7 +411,7 @@ def test_write_store_root_bbox_densifies_edges(tmp_path: Path) -> None:
     assert ymax > 45.11, bbox
 
 
-def test_write_store_root_bbox_resolves_wkt2_only_crs(tmp_path: Path) -> None:
+def test_write_store_geo_metadata_resolves_wkt2_only_crs(tmp_path: Path) -> None:
     """A group carrying only proj:wkt2 is reprojected, not assumed to be degrees."""
     import zarr
     from pyproj import CRS
@@ -333,14 +422,14 @@ def test_write_store_root_bbox_resolves_wkt2_only_crs(tmp_path: Path) -> None:
     child.attrs["spatial:bbox"] = [300000.0, 4890240.0, 409800.0, 5000040.0]
     child.attrs["proj:wkt2"] = CRS.from_epsg(32632).to_wkt()
 
-    write_store_root_bbox(str(store_path))
+    write_store_geo_metadata(str(store_path))
 
     bbox = dict(zarr.open_group(store_path, mode="r").attrs)["spatial:bbox"]
     assert isinstance(bbox, list)
     assert all(-180.0 <= float(cast("float", v)) <= 180.0 for v in bbox), bbox
 
 
-def test_write_store_root_bbox_skips_group_without_crs(tmp_path: Path) -> None:
+def test_write_store_geo_metadata_skips_group_without_crs(tmp_path: Path) -> None:
     """A bbox with no resolvable CRS must not be unioned as if it were degrees."""
     import zarr
 
@@ -352,13 +441,13 @@ def test_write_store_root_bbox_skips_group_without_crs(tmp_path: Path) -> None:
     bad = root.create_group("bad")
     bad.attrs["spatial:bbox"] = [300000.0, 4890240.0, 409800.0, 5000040.0]  # metres, no CRS
 
-    write_store_root_bbox(str(store_path))
+    write_store_geo_metadata(str(store_path))
 
     root_attrs = dict(zarr.open_group(store_path, mode="r").attrs)
     assert root_attrs["spatial:bbox"] == [0.0, 0.0, 1.0, 1.0]
 
 
-def test_write_store_root_bbox_invalid_code_does_not_raise(tmp_path: Path) -> None:
+def test_write_store_geo_metadata_invalid_code_does_not_raise(tmp_path: Path) -> None:
     """An unresolvable proj:code is skipped with a warning, never raised."""
     import zarr
 
@@ -371,13 +460,13 @@ def test_write_store_root_bbox_invalid_code_does_not_raise(tmp_path: Path) -> No
     bad.attrs["spatial:bbox"] = [1.0, 1.0, 2.0, 2.0]
     bad.attrs["proj:code"] = "EPSG:999999"
 
-    write_store_root_bbox(str(store_path))  # must not raise
+    write_store_geo_metadata(str(store_path))  # must not raise
 
     root_attrs = dict(zarr.open_group(store_path, mode="r").attrs)
     assert root_attrs["spatial:bbox"] == [0.0, 0.0, 1.0, 1.0]
 
 
-def test_write_store_root_bbox_antimeridian_falls_back_to_full_range(tmp_path: Path) -> None:
+def test_write_store_geo_metadata_antimeridian_falls_back_to_full_range(tmp_path: Path) -> None:
     """A footprint crossing the antimeridian widens the root bbox to +/-180."""
     import zarr
 
@@ -388,7 +477,7 @@ def test_write_store_root_bbox_antimeridian_falls_back_to_full_range(tmp_path: P
     child.attrs["spatial:bbox"] = [299940.0, 6390220.0, 409740.0, 6500020.0]
     child.attrs["proj:code"] = "EPSG:32601"
 
-    write_store_root_bbox(str(store_path))
+    write_store_geo_metadata(str(store_path))
 
     bbox = dict(zarr.open_group(store_path, mode="r").attrs)["spatial:bbox"]
     assert isinstance(bbox, list)
@@ -398,13 +487,13 @@ def test_write_store_root_bbox_antimeridian_falls_back_to_full_range(tmp_path: P
 class TestConvenienceFunction:
     """Test the convenience function."""
 
-    @patch("eopf_geozarr.s2_optimization.s2_converter.create_result_datatree")
+    @patch("eopf_geozarr.conversion.utils.create_result_datatree")
     @patch("eopf_geozarr.s2_optimization.s2_converter.zarr.open_group")
     @patch("eopf_geozarr.s2_optimization.s2_converter.initialize_crs_from_dataset")
     @patch("eopf_geozarr.s2_optimization.s2_converter.get_zarr_group")
     @patch("eopf_geozarr.s2_optimization.s2_converter.is_sentinel2_dataset")
     @patch("eopf_geozarr.s2_optimization.s2_converter.create_multiscale_from_datatree")
-    @patch("eopf_geozarr.s2_optimization.s2_converter.simple_root_consolidation")
+    @patch("eopf_geozarr.s2_optimization.s2_converter.utils.updated_root_consolidation")
     def test_convert_s2_optimized_convenience_function(
         self,
         mock_consolidation: Mock,
@@ -417,7 +506,14 @@ class TestConvenienceFunction:
     ) -> None:
         """Test the convenience function parameter passing."""
         # Setup mocks
-        mock_multiscale.return_value = {}
+        # Only pyramids with written levels are consolidated, so return one level of each
+        mock_multiscale.return_value = {
+            "/measurements/reflectance/r10m": xr.Dataset(),
+            "/conditions/mask/l2a_classification/r20m": xr.Dataset(),
+            "/quality/probability/r20m": xr.Dataset(),
+            "/quality/atmosphere/r10m": xr.Dataset(),
+            "/conditions/mask/l1c_classification/r60m": xr.Dataset(),
+        }
         mock_is_s2.return_value = True
         mock_get_zarr_group.return_value = Mock()
         mock_init_crs.return_value = None  # Return None for CRS
@@ -436,6 +532,9 @@ class TestConvenienceFunction:
         # Test parameter passing - Mock DataTree with groups attribute
         dt_input = Mock()
         dt_input.groups = ["/measurements/reflectance/r10m"]
+        # `S2Type.from_datatree` reads these; a bare Mock attribute is not a string
+        dt_input.attrs = {}
+        dt_input.name = "S2A_MSIL2A_test"
         output_path = "/test/path"
 
         convert_s2_optimized(
@@ -444,9 +543,7 @@ class TestConvenienceFunction:
             enable_sharding=False,
             spatial_chunk=512,
             compression_level=2,
-            max_retries=5,
             validate_output=False,
-            keep_scale_offset=False,
         )
 
         # Verify multiscale function was called with correct args
@@ -455,14 +552,30 @@ class TestConvenienceFunction:
         assert call_kwargs["enable_sharding"] is False
         assert call_kwargs["spatial_chunk"] == 512
 
+        # Verify root consolidation runs on the converter output, with the L2A pyramids
+        mock_consolidation.assert_called_once()
+        consolidation_kwargs = mock_consolidation.call_args.kwargs
+        assert consolidation_kwargs["output_path"] == output_path
+        assert consolidation_kwargs["additional_consolidate_paths"] == [
+            "/measurements/reflectance",
+            "/conditions/mask/l2a_classification",
+            "/quality/probability",
+            "/quality/atmosphere",
+            "/conditions/mask/l1c_classification",
+        ]
 
-def test_simple_root_consolidation_adds_reflectance_stac_asset(tmp_path: Path) -> None:
+
+def test_add_s2_stac_assets_writes_reflectance_asset_to_root(tmp_path: Path) -> None:
+    """The reflectance asset added by `add_s2_stac_assets` ends up in the consolidated root."""
     from pyproj import CRS
 
-    # initialise an empty dataset to mimic the process and write to tmp
+    # initialise an empty dataset to mimic the process and write it into the store as
+    # the pipeline does, so zarr creates the root and parent groups
+    output_path = str(tmp_path / "test.zarr")
     r10m = xr.Dataset(coords={"y": np.arange(10), "x": np.arange(20)})
     r10m.to_zarr(
-        str(tmp_path / "test.zarr/measurements/reflectance/r10m"),
+        output_path,
+        group="measurements/reflectance/r10m",
         mode="a",
         zarr_format=3,
         consolidated=False,
@@ -473,12 +586,12 @@ def test_simple_root_consolidation_adds_reflectance_stac_asset(tmp_path: Path) -
     dt_input = xr.DataTree(xr.Dataset({"dummy": (["y"], np.zeros(10))}))
     dt_input.attrs = {"stac_discovery": {"properties": {"mission": "sentinel-2"}}}
 
-    # test execution of func
-    simple_root_consolidation(
-        output_path=str(tmp_path / "test.zarr"),
+    # test execution of func: the S2 assets are added before the root metadata is written
+    add_s2_stac_assets(dt_input, datasets, crs=CRS.from_epsg(32632))
+    updated_root_consolidation(
+        output_path=output_path,
         datasets=datasets,
         dt_input=dt_input,
-        crs=CRS.from_epsg(32632),
     )
 
     # read in the consolidated dTree root to cross-check with expected outcome
@@ -493,6 +606,47 @@ def test_simple_root_consolidation_adds_reflectance_stac_asset(tmp_path: Path) -
         "proj:code": "EPSG:32632",
         "proj:shape": [10, 20],
     }
+    # geozarr version is added to the processing history alongside the stac metadata
+    assert root_attrs["stac_discovery"]["properties"]["processing:software"]["EOPF_GEOZARR"]
+
+
+def test_add_multiscale_pyramids_to_stac_metadata_adds_missing_levels() -> None:
+    """Pyramid levels absent from existing STAC assets get one asset per data variable."""
+    existing_asset = {"href": "/measurements/reflectance/r10m/b02", "title": "B02"}
+    attrs: dict = {"stac_discovery": {"assets": {"b02": dict(existing_asset)}}}
+    datasets = {
+        # already referenced by an existing asset -> must not be duplicated
+        "/measurements/reflectance/r10m": xr.Dataset({"b02": (["y", "x"], np.zeros((4, 4)))}),
+        # new pyramid level -> assets added, spatial_ref skipped
+        "/measurements/reflectance/r20m": xr.Dataset(
+            {
+                "b02": (["y", "x"], np.zeros((2, 2))),
+                "b05": (["y", "x"], np.zeros((2, 2))),
+                "spatial_ref": ((), 0),
+            }
+        ),
+        "/measurements/reflectance/r60m": None,
+    }
+
+    result = add_multiscale_pyramids_to_stac_metadata(datasets, attrs)
+
+    assert isinstance(result, dict)
+    assert result["stac_discovery"]["assets"] == {
+        "b02": existing_asset,
+        "b02_r20m": {"href": "/measurements/reflectance/r20m/b02", "title": "b02_r20m"},
+        "b05_r20m": {"href": "/measurements/reflectance/r20m/b05", "title": "b05_r20m"},
+    }
+
+
+@pytest.mark.parametrize("attrs", [{}, {"stac_discovery": {}}, {"stac_discovery": {"assets": {}}}])
+def test_add_multiscale_pyramids_to_stac_metadata_without_assets_is_noop(attrs: dict) -> None:
+    """Missing stac_discovery/assets returns the attributes unchanged instead of raising."""
+    datasets = {
+        "/measurements/reflectance/r20m": xr.Dataset({"b02": (["y", "x"], np.zeros((2, 2)))})
+    }
+    expected = json.loads(json.dumps(attrs))
+
+    assert add_multiscale_pyramids_to_stac_metadata(datasets, attrs) == expected
 
 
 if __name__ == "__main__":

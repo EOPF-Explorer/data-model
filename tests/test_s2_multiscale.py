@@ -7,33 +7,49 @@ import os
 import pathlib
 from collections.abc import Mapping, Sequence
 from itertools import pairwise
-from unittest.mock import patch
+from typing import Any, cast
 
 import numpy as np
 import pytest
 import xarray as xr
 import zarr
+from affine import Affine
 from pydantic_zarr.core import tuplify_json
 from pydantic_zarr.v3 import GroupSpec
+from pyproj import CRS
 from structlog.testing import capture_logs
 from zarr.core.metadata import ArrayV3Metadata
 
+from eopf_geozarr.conversion.utils import (
+    _rechunk_ds,
+    calculate_aligned_chunk_size,
+    create_uniform_encoding,
+    rechunk_dataset_for_encoding,
+    write_dataset_geo_metadata,
+)
 from eopf_geozarr.s2_optimization.s2_converter import convert_s2_optimized
 from eopf_geozarr.s2_optimization.s2_multiscale import (
+    _AUX_MULTISCALES,
+    MultiscaleSpec,
     S2Type,
     _coarsen_variable,
-    _rechunk_ds,
-    add_multiscales_metadata_to_parent,
-    calculate_aligned_chunk_size,
-    calculate_simple_shard_dimensions,
+    _declare_scl_nodata,
     create_downsampled_resolution_group,
     create_multiscale_from_datatree,
-    create_uniform_encoding,
+    generic_multiscales,
     inject_missing_bands,
-    rechunk_dataset_for_encoding,
 )
 
 from .conftest import create_zarrv2_group_from_json, get_stem, s2_example_json_paths
+
+
+def _codec_names(metadata: ArrayV3Metadata) -> list[str]:
+    """Codec class names, including those nested in a sharding codec."""
+    names: list[str] = []
+    for codec in metadata.codecs:
+        names.append(type(codec).__name__)
+        names.extend(type(inner).__name__ for inner in getattr(codec, "codecs", ()))
+    return names
 
 
 @pytest.fixture
@@ -46,7 +62,7 @@ def sample_dataset(s2_group_example: pathlib.Path) -> xr.Dataset:
 
 
 def test_create_downsampled_resolution_group_quality_mask() -> None:
-    """Quality-mask downsampling should not crash and should preserve dtype."""
+    """Quality-mask downsampling is disabled, so it should raise."""
     x = np.arange(8)
     y = np.arange(6)
     quality = xr.DataArray(
@@ -57,103 +73,95 @@ def test_create_downsampled_resolution_group_quality_mask() -> None:
     )
     ds = xr.Dataset({"quality_clouds": quality})
 
-    out = create_downsampled_resolution_group(ds, factor=2)
-
-    assert "quality_clouds" in out.data_vars
-    assert out["quality_clouds"].dtype == np.uint8
-    assert out["quality_clouds"].shape == (3, 4)
+    with pytest.raises(ValueError, match="quality_mask"):
+        create_downsampled_resolution_group(ds, factor=2)
 
 
-def test_add_multiscales_metadata_prefers_coordinate_transform_for_inconsistent_rio(
+def test_generic_multiscales_prefers_coordinate_transform_for_inconsistent_rio(
     tmp_path: pathlib.Path,
 ) -> None:
-    """Derived levels should not reuse a stale rio transform."""
-
-    def _dataset(resolution: int, size: int, x0: float, y0: float) -> xr.Dataset:
-        x = x0 + np.arange(size, dtype="float64") * resolution
-        y = y0 - np.arange(size, dtype="float64") * resolution
-        ds = xr.Dataset(
+    """Derived levels should not reuse the stale rio transform inherited from the finest level."""
+    crs = CRS.from_epsg(32631)
+    size = 24  # 24 px at 10 m -> 12 px at 20 m -> 4 px at 60 m -> 2 px at 120 m
+    x = 600000.0 + np.arange(size, dtype="float64") * 10
+    y = 4900020.0 - np.arange(size, dtype="float64") * 10
+    r10m = _rechunk_ds(
+        xr.Dataset(
             {"band": (["y", "x"], np.ones((size, size), dtype=np.uint16))},
             coords={"x": x, "y": y},
+        ),
+        1024,
+    )
+    r10m = write_dataset_geo_metadata(r10m, crs=crs)
+    # A GeoTransform on `spatial_ref` is carried into every coarsened level, where
+    # the rio transform then no longer matches the coordinate grid.
+    r10m.rio.write_transform(Affine(10.0, 0.0, 599995.0, 0.0, -10.0, 4900025.0), inplace=True)
+
+    output_path = tmp_path / "multiscales.zarr"
+    base_path = "/measurements/reflectance"
+    with capture_logs():
+        generic_multiscales(
+            MultiscaleSpec(base_path=base_path, scale_levels=(10, 20, 60, 120)),
+            src_processed_groups={"r10m": r10m},
+            output_group=zarr.create_group(output_path),
+            spatial_chunk=1024,
+            crs=crs,
         )
-        crs_ds = ds.rio.write_crs("EPSG:32631")
-        assert isinstance(crs_ds, xr.Dataset)
-        return crs_ds
 
-    r10m = _dataset(10, 12, 600000.0, 4900020.0)
-    r120m = _dataset(120, 3, 600030.0, 4899990.0)
-
-    parent_group = zarr.create_group(tmp_path / "multiscales.zarr")
-
-    def stale_transform() -> tuple[float, float, float, float, float, float]:
-        return (60.0, 0.0, 600030.0, 0.0, -60.0, 4899990.0)
-
-    with patch.object(r120m.rio, "transform", stale_transform):
-        add_multiscales_metadata_to_parent(
-            parent_group,
-            {"r10m": r10m, "r120m": r120m},
-        )
-
+    parent_group = zarr.open_group(output_path, path=base_path)
     multiscales = parent_group.attrs["multiscales"]
     assert isinstance(multiscales, Mapping)
     layout = multiscales["layout"]
     assert isinstance(layout, Sequence)
+    assert [level["asset"] for level in layout if isinstance(level, Mapping)] == [
+        "r10m",
+        "r20m",
+        "r60m",
+        "r120m",
+    ]
     derived_level = next(
         level for level in layout if isinstance(level, Mapping) and level["asset"] == "r120m"
     )
     assert isinstance(derived_level, Mapping)
+    assert derived_level["derived_from"] == "r60m"
+    assert derived_level["spatial:shape"] == [2, 2]
     transform = derived_level["spatial:transform"]
     assert isinstance(transform, Sequence)
     # Origin is the outer pixel edge, half of the 120 m pixel outside the first centre.
     assert tuple(transform) == (
         120.0,
         0.0,
-        599970.0,
+        599995.0,
         0.0,
         -120.0,
-        4900050.0,
+        4900025.0,
     )
 
     # The parent footprint covers the pixel edges of the finest level (#266).
-    assert parent_group.attrs["spatial:bbox"] == [599995.0, 4899905.0, 600115.0, 4900025.0]
+    assert parent_group.attrs["spatial:bbox"] == [599995.0, 4899785.0, 600235.0, 4900025.0]
 
 
-def test_calculate_simple_shard_dimensions() -> None:
-    """Test simplified shard dimensions calculation."""
-    # Test 3D data (time, y, x) - shards are multiples of chunks
-    data_shape: tuple[int, ...] = (5, 1024, 1024)
-    chunks: tuple[int, ...] = (1, 256, 256)
+@pytest.mark.parametrize("mask_and_scale", [False, True], ids=["raw", "decoded"])
+@pytest.mark.parametrize("scale_offset_codec", [True, False], ids=["codec", "cf"])
+def test_create_measurements_encoding(
+    scale_offset_codec: bool, mask_and_scale: bool, s2_group_example: pathlib.Path
+) -> None:
+    """Test measurements encoding creation with xy-aligned sharding.
 
-    shard_dims = calculate_simple_shard_dimensions(data_shape, chunks)
-
-    assert len(shard_dims) == 3
-    assert shard_dims[0] == 1  # Time dimension should be 1
-    assert shard_dims[1] == 1024  # Y dimension matches exactly (divisible by 256)
-    assert shard_dims[2] == 1024  # X dimension matches exactly (divisible by 256)
-
-    # Test 2D data (y, x) with non-divisible dimensions
-    data_shape = (1000, 1000)
-    chunks = (256, 256)
-
-    shard_dims = calculate_simple_shard_dimensions(data_shape, chunks)
-
-    assert len(shard_dims) == 2
-    # Should use largest multiple of chunk_size that fits
-    assert shard_dims[0] == 768  # 3 * 256 = 768 (largest multiple that fits in 1000)
-    assert shard_dims[1] == 768  # 3 * 256 = 768
-
-
-@pytest.mark.parametrize("keep_scale_offset", [True, False])
-def test_create_measurements_encoding(keep_scale_offset: bool, sample_dataset: xr.Dataset) -> None:
-    """Test measurements encoding creation with xy-aligned sharding."""
-    # rechunk
+    Raw input (`mask_and_scale=False`, as in the CPM path) has the CF values in
+    `.attrs`; decoded input (as in the CLI) has them in `.encoding`. Both must
+    give the same stored layout for each encoding mode.
+    """
+    with pytest.warns((RuntimeWarning, FutureWarning)):
+        sample_dataset = xr.open_datatree(
+            s2_group_example, engine="zarr", mask_and_scale=mask_and_scale, decode_coords="all"
+        )["measurements/reflectance/r10m"].to_dataset()
     sample_dataset = _rechunk_ds(sample_dataset, 1024)
 
     encoding = create_uniform_encoding(
         sample_dataset,
         enable_sharding=True,
-        spatial_chunk=1024,
-        keep_scale_offset=keep_scale_offset,
+        scale_offset_codec=scale_offset_codec,
     )
 
     # Check that encoding is created for all variables
@@ -180,16 +188,26 @@ def test_create_measurements_encoding(keep_scale_offset: bool, sample_dataset: x
     # rechunk before write
     output_dataset = rechunk_dataset_for_encoding(sample_dataset, encoding)
 
-    # Store data and check that we are conditionally applying the scale-offset transformation
-    # based on the request passed to the encoding
     stored = output_dataset.to_zarr({}, encoding=encoding)
     zg = stored.zarr_group
-    for var_name in output_dataset.data_vars:
-        if "add_offset" in output_dataset[var_name].encoding:
-            if keep_scale_offset:
-                assert zg[var_name].dtype != output_dataset[var_name].dtype
-            else:
-                assert zg[var_name].dtype == output_dataset[var_name].dtype
+    reflectance_bands = [name for name in output_dataset.data_vars if str(name).startswith("b")]
+    assert reflectance_bands
+    for var_name in reflectance_bands:
+        array = zg[str(var_name)]
+        assert isinstance(array, zarr.Array)
+        assert isinstance(array.metadata, ArrayV3Metadata)
+        codec_names = _codec_names(array.metadata)
+        if not scale_offset_codec:
+            assert array.dtype == np.uint16
+            assert array.attrs["scale_factor"] == pytest.approx(0.0001)
+            assert array.attrs["add_offset"] == pytest.approx(-0.1)
+            assert array.attrs["_FillValue"] == 0
+            assert "ScaleOffset" not in codec_names
+        else:
+            assert array.dtype == np.float32
+            assert {"ScaleOffset", "CastValue"} <= set(codec_names)
+            assert "scale_factor" not in array.attrs
+            assert "add_offset" not in array.attrs
 
 
 def test_create_measurements_encoding_time_chunking(sample_dataset: xr.Dataset) -> None:
@@ -197,7 +215,7 @@ def test_create_measurements_encoding_time_chunking(sample_dataset: xr.Dataset) 
     # rechunk
     sample_dataset = _rechunk_ds(sample_dataset, 1024)
 
-    encoding = create_uniform_encoding(sample_dataset, enable_sharding=True, spatial_chunk=1024)
+    encoding = create_uniform_encoding(sample_dataset, enable_sharding=True)
 
     for var_name in sample_dataset.data_vars:
         if sample_dataset[var_name].ndim == 3:  # 3D variable with time
@@ -231,6 +249,25 @@ def _band_names(group: zarr.Group) -> set[str]:
 # L1C r60m is filled with every finer band, so it and its overviews carry all 13.
 _L1C_ALL_BANDS = {f"b{i:02d}" for i in range(1, 13)} | {"b8a"}
 
+# Footprint of an S2 tile (109.8 km square) in UTM, used to give the JSON fixtures
+# real coordinates: they carry no chunk data, so every x/y value is the fill value.
+_TILE_CRS = CRS.from_epsg(32632)
+_TILE_X_MIN = 300000.0
+_TILE_Y_MAX = 5000040.0
+_TILE_EXTENT = 109800.0
+
+
+def _with_tile_coordinates(ds: xr.Dataset) -> xr.Dataset:
+    """Replace the x/y coordinates with pixel centres covering `_TILE_EXTENT`."""
+    if "x" not in ds.dims or "y" not in ds.dims:
+        return ds
+    res_x = _TILE_EXTENT / ds.sizes["x"]
+    res_y = _TILE_EXTENT / ds.sizes["y"]
+    return ds.assign_coords(
+        x=_TILE_X_MIN + (np.arange(ds.sizes["x"]) + 0.5) * res_x,
+        y=_TILE_Y_MAX - (np.arange(ds.sizes["y"]) + 0.5) * res_y,
+    )
+
 
 @pytest.mark.filterwarnings("ignore:.*:RuntimeWarning")
 @pytest.mark.filterwarnings("ignore:.*:FutureWarning")
@@ -253,7 +290,7 @@ def test_create_multiscale_from_datatree_snapshot(
         chunks={},
         mask_and_scale=False,
         decode_coords="all",
-    )
+    ).map_over_datasets(_with_tile_coordinates)
     output_path = str(tmp_path / "output.zarr")
     with capture_logs():
         create_multiscale_from_datatree(
@@ -261,7 +298,7 @@ def test_create_multiscale_from_datatree_snapshot(
             output_group=zarr.create_group(output_path),
             enable_sharding=True,
             spatial_chunk=1024,
-            keep_scale_offset=True,
+            crs=_TILE_CRS,
         )
 
     observed_json = GroupSpec.from_zarr(
@@ -276,7 +313,12 @@ def test_create_multiscale_from_datatree_snapshot(
     observed = GroupSpec(**tuplify_json(observed_json)).to_flat()
     expected = GroupSpec(**tuplify_json(json.loads(snapshot_path.read_text()))).to_flat()
     assert set(observed) == set(expected)
-    assert [key for key in observed if observed[key] != expected[key]] == []
+
+    # Compare as JSON: a NaN fill value never equals itself as a float.
+    def canonical(node: object) -> str:
+        return json.dumps(node.model_dump(), sort_keys=True)  # type: ignore[attr-defined]
+
+    assert [key for key in observed if canonical(observed[key]) != canonical(expected[key])] == []
 
 
 @pytest.mark.filterwarnings("ignore:.*:RuntimeWarning")
@@ -286,9 +328,7 @@ def test_create_multiscale_from_datatree(
     s2_group_example: pathlib.Path,
     tmp_path: pathlib.Path,
 ) -> None:
-    """A single canonical parametrization (keep_scale_offset=True,
-    experimental_scale_offset_codec=False) exercised through the full
-    `convert_s2_optimized` workflow.
+    """The default encoding exercised through the full `convert_s2_optimized` workflow.
 
     This asserts the structural properties the multiscale pipeline is
     actually responsible for — every band on an original resolution level
@@ -328,7 +368,6 @@ def test_create_multiscale_from_datatree(
             enable_sharding=True,
             spatial_chunk=1024,
             validate_output=False,
-            keep_scale_offset=True,
             compression_level=3,
         )
 
@@ -388,6 +427,39 @@ def test_create_multiscale_from_datatree(
             assert isinstance(level_group, zarr.Group)
             assert _band_names(level_group) == _L1C_ALL_BANDS, f"{level}: incomplete L1C bands"
 
+    # Auxiliary pyramids (L1C cloud mask for every product; SCL and cloud/snow
+    # probabilities for L2A): every level exists with the variables and dtypes of
+    # the finest level, and the parent group's layout lists exactly those levels.
+    for aux in _AUX_MULTISCALES:
+        if not aux.applies_to(s2_type):
+            continue
+        base_path, finest_key, scale_levels = aux.base_path, aux.finest_key, aux.scale_levels
+        attrs = aux.additional_attributes
+        base = base_path.lstrip("/")
+        aux_group = observed_group[base]
+        assert isinstance(aux_group, zarr.Group), f"missing auxiliary pyramid '{base}'"
+        finest_group = aux_group[finest_key]
+        assert isinstance(finest_group, zarr.Group)
+        finest_vars = _band_names(finest_group)
+        assert finest_vars, f"{base}/{finest_key} has no variables"
+        level_names = [f"r{level}m" for level in scale_levels]
+        for level in level_names:
+            assert level in aux_group, f"missing level '{base}/{level}'"
+            level_group = aux_group[level]
+            assert isinstance(level_group, zarr.Group)
+            assert _band_names(level_group) == finest_vars, f"{base}/{level}: variable mismatch"
+            for name in finest_vars:
+                level_array = level_group[name]
+                finest_array = finest_group[name]
+                assert isinstance(level_array, zarr.Array)
+                assert isinstance(finest_array, zarr.Array)
+                assert level_array.dtype == finest_array.dtype, f"{base}/{level}/{name}: dtype"
+                if attrs is not None:
+                    for key, value in attrs.items():
+                        assert level_array.attrs[key] == value, f"{base}/{level}/{name}: {key}"
+        layout = aux_group.attrs["multiscales"]["layout"]  # type: ignore[index, call-overload]
+        assert [lo["asset"] for lo in layout] == level_names, f"{base}: layout assets"
+
     # All multiscale levels must agree on dtype for the bands they share.
     _, res_groups = zip(*reflectance_group.groups(), strict=False)
     dtype_mismatch: set[object] = set()
@@ -409,50 +481,104 @@ def test_create_multiscale_from_datatree(
                     )
     assert dtype_mismatch == set()
 
+    # Every band of every reflectance level, native or coarsened, is a STAC asset
+    # with statistics.
+    stac: Any = observed_group.attrs["stac_discovery"]
+    assets: dict[str, dict[str, Any]] = stac["assets"]
+    statistics_by_href = {
+        asset["href"].strip("/"): asset.get("statistics") for asset in assets.values()
+    }
+    without_statistics = [
+        f"{level_group.path}/{band}"
+        for _, level_group in reflectance_group.groups()
+        for band in _band_names(level_group)
+        if not statistics_by_href.get(f"{level_group.path}/{band}")
+    ]
+    assert without_statistics == []
 
-def _make_minimal_s2_datatree() -> xr.DataTree:
-    """Build a tiny CF-encoded reflectance DataTree for behavior tests.
 
-    Three levels (r10m, r20m, r60m), one band each, with `scale_factor`,
-    `add_offset`, and `dtype` set in the variable encoding so that the
-    measurement-encoding logic recognises CF-encoded variables.
+# A 6x6 nodata block in r60m covers r120m[0:3, 0:3] and r360m[0, 0] entirely.
+_NODATA_BLOCK = 6
+_SCALE_FACTOR = 0.0001
+_ADD_OFFSET = -0.1
+
+
+def _make_minimal_s2_datatree(*, raw: bool) -> xr.DataTree:
+    """Build a tiny reflectance DataTree for behavior tests.
+
+    Three levels (r10m, r20m, r60m), one band each, packed like ESA S2 L2A
+    reflectance (uint16, `scale_factor` 0.0001, `add_offset` -0.1, nodata 0).
+    The r60m band has a nodata block of `_NODATA_BLOCK` pixels in its top-left
+    corner.
+
+    `raw=False` gives decoded floats with the CF values in `.encoding`, as the
+    CLI opens products. `raw=True` gives the packed integers with the CF values
+    in `.attrs` and the nodata value only in the EOPF `fill_value` attribute,
+    as CPM Zarr v3 products opened with `mask_and_scale=False`.
     """
     rng = np.random.default_rng(0)
 
-    def _band(size: int) -> xr.DataArray:
-        # Decoded floats in a small range so the codec round-trips cleanly.
+    def _band(size: int, *, nodata_block: int = 0) -> xr.DataArray:
         data = rng.uniform(0.0, 1.0, size=(size, size)).astype("float64")
-        da = xr.DataArray(
-            data,
-            dims=["y", "x"],
-            coords={
-                "x": np.arange(size, dtype="float64"),
-                "y": np.arange(size, dtype="float64"),
-            },
-        )
-        # CF encoding: stored as uint16, decoded via scale_factor/add_offset.
+        data[:nodata_block, :nodata_block] = np.nan
+        coords = {
+            "x": np.arange(size, dtype="float64"),
+            "y": np.arange(size, dtype="float64"),
+        }
+        if raw:
+            packed = np.round((data - _ADD_OFFSET) / _SCALE_FACTOR)
+            packed = np.where(np.isnan(data), 0, packed).astype("uint16")
+            return xr.DataArray(
+                packed,
+                dims=["y", "x"],
+                coords=coords,
+                attrs={"scale_factor": _SCALE_FACTOR, "add_offset": _ADD_OFFSET, "fill_value": 0},
+            )
+        da = xr.DataArray(data, dims=["y", "x"], coords=coords)
         da.encoding = {
-            "scale_factor": 0.0001,
-            "add_offset": 0.0,
+            "scale_factor": _SCALE_FACTOR,
+            "add_offset": _ADD_OFFSET,
+            "_FillValue": 0,
             "dtype": np.dtype("uint16"),
         }
         return da
 
     r10m = xr.Dataset({"b02": _band(120)})
     r20m = xr.Dataset({"b05": _band(60)})
-    r60m = xr.Dataset({"b01": _band(20)})
+    r60m = xr.Dataset({"b01": _band(20, nodata_block=_NODATA_BLOCK)})
+    # L1C cloud classification bitmask (OPAQUE | CIRRUS | SNOW_ICE), unpacked uint8
+    # on the r60m grid, as in ESA products. Required by `create_multiscale_from_datatree`.
+    l1c_classification = xr.Dataset(
+        {
+            "b00": xr.DataArray(
+                rng.integers(0, 8, size=(20, 20), dtype="uint8"),
+                dims=["y", "x"],
+                coords=r60m.coords,
+                attrs={"flag_masks": [1, 2, 4], "flag_meanings": ["OPAQUE", "CIRRUS", "SNOW_ICE"]},
+            )
+        }
+    )
 
     dt = xr.DataTree()
     dt["measurements/reflectance/r10m"] = xr.DataTree(r10m)
     dt["measurements/reflectance/r20m"] = xr.DataTree(r20m)
     dt["measurements/reflectance/r60m"] = xr.DataTree(r60m)
+    dt["conditions/mask/l1c_classification/r60m"] = xr.DataTree(l1c_classification)
     return dt
+
+
+def _decoded(da: xr.DataArray) -> np.ndarray:
+    """Values of a synthetic band as the source product defines them (NaN for nodata)."""
+    values = da.values.astype("float64")
+    if np.issubdtype(da.dtype, np.integer):
+        return np.where(values == 0, np.nan, values * _SCALE_FACTOR + _ADD_OFFSET)
+    return values
 
 
 # Spatial chunk small enough that no padding is needed for the 20x20 r60m band.
 _BEHAVIOR_SPATIAL_CHUNK = 16
 
-# Original groups in the synthetic datatree — those that have CF encoding on input.
+# Original groups in the synthetic datatree — those that are packed on input.
 _ORIGINAL_GROUPS = {
     "measurements/reflectance/r10m": "b02",
     "measurements/reflectance/r20m": "b05",
@@ -461,8 +587,7 @@ _ORIGINAL_GROUPS = {
 
 # Downsampled groups added by `create_multiscale_from_datatree`, derived from the
 # r60m level by successive coarsening. `_coarsen_variable` preserves the source
-# variable's CF encoding, so these levels see the same encoding flags as the
-# original groups.
+# variable's packing, so these levels are encoded like the original groups.
 _DOWNSAMPLED_GROUPS = (
     "measurements/reflectance/r120m",
     "measurements/reflectance/r360m",
@@ -473,67 +598,62 @@ _DOWNSAMPLED_GROUPS = (
 @pytest.mark.filterwarnings("ignore:.*:RuntimeWarning")
 @pytest.mark.filterwarnings("ignore:.*:FutureWarning")
 @pytest.mark.filterwarnings("ignore:.*:UserWarning")
-@pytest.mark.parametrize("keep_scale_offset", [False, True])
+@pytest.mark.parametrize("raw", [False, True], ids=["decoded", "raw"])
+@pytest.mark.parametrize("scale_offset_codec", [True, False], ids=["codec", "cf"])
 def test_create_multiscale_from_datatree_behavior(
-    keep_scale_offset: bool,
+    scale_offset_codec: bool,
+    raw: bool,
     tmp_path: pathlib.Path,
 ) -> None:
-    """Verify per-parameter behavior of multiscale generation on a tiny dataset.
+    """Verify both encoding modes on every level of a tiny pyramid, for both input forms.
 
-    This test asserts the *meaning* of the two flags directly, instead of
-    snapshotting an entire pyramid. Both flags apply uniformly to every level
-    of the pyramid (original groups + downsampled groups). The expectations
-    per (keep_scale_offset, experimental_scale_offset_codec) combo:
+    * default: every level keeps the source packing in Zarr `scale_offset` +
+      `cast_value` codecs; the logical dtype is float32 (decoded) and there are
+      no CF scale attributes.
+    * `scale_offset_codec=False`: every level is uint16 on disk with the CF
+      `scale_factor`, `add_offset` and `_FillValue` attributes, as in the ESA
+      product.
 
-    * `keep_scale_offset=True`: every level preserves the packed integer dtype
-      on disk.
-    * `keep_scale_offset=False, experimental_scale_offset_codec=False`:
-      every level is written as decoded floats, CF attributes are stripped.
-    * `keep_scale_offset=False, experimental_scale_offset_codec=True`: every
-      level carries a `[scale_offset, cast_value]` filter pipeline; logical
-      dtype is float32 (decoded), chunks store packed integers.
+    In both modes, decoded values match the source within one packing step and
+    nodata stays nodata through the pyramid.
     """
-    dt_input = _make_minimal_s2_datatree()
+    dt_input = _make_minimal_s2_datatree(raw=raw)
     output_path = str(tmp_path / "output.zarr")
-    output_group = zarr.create_group(output_path)
 
     with capture_logs():
         create_multiscale_from_datatree(
             dt_input,
-            output_group=output_group,
+            output_group=zarr.create_group(output_path),
             enable_sharding=False,
             spatial_chunk=_BEHAVIOR_SPATIAL_CHUNK,
-            keep_scale_offset=keep_scale_offset,
+            # The spatial convention attrs that the pyramid layout needs are only written with a CRS.
+            crs=CRS.from_epsg(32632),
+            scale_offset_codec=scale_offset_codec,
         )
 
-    # ------------------------------------------------------------------
-    # Original groups (those that had CF encoding on input)
-    # ------------------------------------------------------------------
-    for group_path, var_name in _ORIGINAL_GROUPS.items():
-        arr = zarr.open_array(output_path, path=f"{group_path}/{var_name}")
+    def _check_array(path: str) -> None:
+        arr = zarr.open_array(output_path, path=path)
         assert isinstance(arr.metadata, ArrayV3Metadata)
-        codec_names = [type(c).__name__ for c in arr.metadata.codecs]
-
-        if keep_scale_offset:
-            # Source CF encoding is preserved as-is: packed integer on disk,
-            # CF attributes round-tripped via xarray.
-            assert arr.dtype == np.uint16, (
-                f"{group_path}/{var_name}: expected uint16 on disk, got {arr.dtype}"
-            )
-        else:
-            # CF encoding is stripped; data is written as decoded floats.
-            assert arr.dtype == np.float32, (
-                f"{group_path}/{var_name}: expected float32, got {arr.dtype}"
-            )
+        codec_names = _codec_names(arr.metadata)
+        cf_attrs = {"scale_factor", "add_offset"} & set(arr.attrs)
+        if not scale_offset_codec:
+            assert arr.dtype == np.uint16, f"{path}: expected uint16 on disk, got {arr.dtype}"
             assert "ScaleOffset" not in codec_names
             assert "CastValue" not in codec_names
+            assert arr.attrs["scale_factor"] == pytest.approx(_SCALE_FACTOR)
+            assert arr.attrs["add_offset"] == pytest.approx(_ADD_OFFSET)
+            assert arr.attrs["_FillValue"] == 0
+        else:
+            assert arr.dtype == np.float32, (
+                f"{path}: expected float32 logical dtype, got {arr.dtype}"
+            )
+            assert "ScaleOffset" in codec_names, f"{path}: codecs={codec_names}"
+            assert "CastValue" in codec_names, f"{path}: codecs={codec_names}"
+            assert cf_attrs == set(), f"{path}: unexpected CF attrs {cf_attrs}"
 
-    # ------------------------------------------------------------------
-    # Downsampled groups: `_coarsen_variable` preserves the source variable's
-    # CF encoding, so the same per-combo expectations as the original groups
-    # apply here too — every level in the pyramid should be encoded
-    # consistently.
-    # ------------------------------------------------------------------
+    for group_path, var_name in _ORIGINAL_GROUPS.items():
+        _check_array(f"{group_path}/{var_name}")
+
     parent_group = zarr.open_group(output_path, path="measurements/reflectance")
     for group_path in _DOWNSAMPLED_GROUPS:
         # All three downsampled levels should exist for the minimal datatree
@@ -543,46 +663,334 @@ def test_create_multiscale_from_datatree_behavior(
         ds = xr.open_dataset(output_path, engine="zarr", group=group_path, decode_coords="all")
         assert ds.data_vars, f"{group_path} has no variables"
         for name in ds.data_vars:
-            arr = zarr.open_array(output_path, path=f"{group_path}/{name}")
-            assert isinstance(arr.metadata, ArrayV3Metadata)
-            codec_names = [type(c).__name__ for c in arr.metadata.codecs]
+            _check_array(f"{group_path}/{name}")
 
-            if keep_scale_offset:
-                assert arr.dtype == np.uint16, (
-                    f"{group_path}/{name}: expected uint16 on disk, got {arr.dtype}"
-                )
-                assert "ScaleOffset" not in codec_names
-                assert "CastValue" not in codec_names
-            else:
-                assert arr.dtype == np.float32, (
-                    f"{group_path}/{name}: expected float32, got {arr.dtype}"
-                )
-                assert "ScaleOffset" not in codec_names
-                assert "CastValue" not in codec_names
-
-    # ------------------------------------------------------------------
-    # Decoded-value invariance: regardless of which storage path the
-    # converter chose, the values xarray hands back must be the same — the
-    # input quantised onto the source variable's scale_factor/add_offset
-    # grid (every storage path round-trips through that grid).
-    # ------------------------------------------------------------------
+    # Decoded values match the source, quantised onto the packing grid.
     for group_path, var_name in _ORIGINAL_GROUPS.items():
-        da_in = dt_input[group_path].to_dataset()[var_name]
-        sf = float(da_in.encoding["scale_factor"])
-        ao = float(da_in.encoding["add_offset"])
-        packed = np.round((da_in.values - ao) / sf).astype("uint16")
-        expected = (packed.astype("float64") * sf + ao).astype("float32")
-
+        expected = _decoded(dt_input[group_path].to_dataset()[var_name])
         observed = xr.open_dataset(
             output_path, engine="zarr", group=group_path, decode_coords="all"
         )[var_name].values
-        # CF quantisation rounds to the nearest multiple of `scale_factor`,
-        # so values agree with `expected` to within sf/2 in exact arithmetic.
-        # On the r10m level the values round-trip through a float64 → float32
-        # cast in the converter, which can push a handful of points up to one
-        # full step off (observed worst case: ~1.0002 * sf due to float32
-        # ULP slop at this magnitude). Tolerate one full step.
-        np.testing.assert_allclose(observed.astype("float32"), expected, atol=sf, rtol=1e-3)
+        # Quantisation plus the float32 round trip stay within one packing step.
+        np.testing.assert_allclose(observed, expected, atol=_SCALE_FACTOR, rtol=0)
+
+    # Nodata stays nodata through the pyramid: pixels fully covered by the
+    # source nodata block decode to NaN, the others do not.
+    for group_path, nodata_extent in (
+        ("measurements/reflectance/r60m", _NODATA_BLOCK),
+        ("measurements/reflectance/r120m", _NODATA_BLOCK // 2),
+        ("measurements/reflectance/r360m", _NODATA_BLOCK // 6),
+    ):
+        decoded = xr.open_dataset(
+            output_path, engine="zarr", group=group_path, decode_coords="all"
+        )["b01"].values
+        block = decoded[:nodata_extent, :nodata_extent]
+        assert np.isnan(block).all(), f"{group_path}: nodata block not NaN"
+        assert np.isnan(decoded).sum() == block.size, f"{group_path}: unexpected NaN outside block"
+
+
+@pytest.mark.filterwarnings("ignore:.*:RuntimeWarning")
+@pytest.mark.filterwarnings("ignore:.*:FutureWarning")
+@pytest.mark.filterwarnings("ignore:.*:UserWarning")
+def test_create_multiscale_reuses_native_reflectance_levels(tmp_path: pathlib.Path) -> None:
+    """Native r20m/r60m reflectance groups are reused, not coarsened again from r10m.
+
+    The "skip existing path" guard in `stream_write_dataset` would hide a
+    regression on disk, so the created levels are checked through the logs and
+    the native groups through their variables and values.
+    """
+    dt_input = _make_minimal_s2_datatree(raw=False)
+    output_path = str(tmp_path / "output.zarr")
+
+    with capture_logs() as logs:
+        create_multiscale_from_datatree(
+            dt_input,
+            output_group=zarr.create_group(output_path),
+            enable_sharding=False,
+            spatial_chunk=_BEHAVIOR_SPATIAL_CHUNK,
+            crs=CRS.from_epsg(32632),
+        )
+
+    created = {e["level"] for e in logs if e["event"] == "Creating level with resolution"}
+    assert created == {"r120m", "r360m", "r720m"}
+
+    # The native levels hold their own band with their own values, not a coarsened r10m band.
+    for group_path, var_name in _ORIGINAL_GROUPS.items():
+        ds = xr.open_dataset(output_path, engine="zarr", group=group_path, decode_coords="all")
+        assert set(ds.data_vars) == {var_name}, f"{group_path}: {set(ds.data_vars)}"
+        expected = _decoded(dt_input[group_path].to_dataset()[var_name])
+        np.testing.assert_allclose(ds[var_name].values, expected, atol=_SCALE_FACTOR, rtol=0)
+
+
+@pytest.mark.parametrize("enable_sharding", [False, True])
+def test_create_multiscale_applies_compression_level_to_all_levels(
+    tmp_path: pathlib.Path, enable_sharding: bool
+) -> None:
+    """A non-default `compression_level` reaches the coarsened levels, not only the native ones."""
+    from zarr.codecs import BloscCodec
+
+    dt_input = _make_minimal_s2_datatree(raw=False)
+    output_path = str(tmp_path / "output.zarr")
+    create_multiscale_from_datatree(
+        dt_input,
+        output_group=zarr.create_group(output_path),
+        enable_sharding=enable_sharding,
+        spatial_chunk=_BEHAVIOR_SPATIAL_CHUNK,
+        crs=CRS.from_epsg(32632),
+        compression_level=7,
+    )
+
+    levels: dict[str, set[int]] = {}
+    for group_path in (*_ORIGINAL_GROUPS, *_DOWNSAMPLED_GROUPS):
+        level = zarr.open_group(f"{output_path}/{group_path}", mode="r")
+        for name, array in level.arrays():
+            if name in ("x", "y", "spatial_ref"):
+                continue
+            assert isinstance(array.metadata, ArrayV3Metadata)
+            codecs = [
+                inner
+                for codec in array.metadata.codecs
+                for inner in (codec, *getattr(codec, "codecs", ()))
+            ]
+            levels[f"{group_path}/{name}"] = {
+                codec.clevel for codec in codecs if isinstance(codec, BloscCodec)
+            }
+    assert levels, "no data arrays found"
+    assert all(clevels == {7} for clevels in levels.values()), levels
+
+
+def test_create_multiscale_reuses_native_aux_levels(tmp_path: pathlib.Path) -> None:
+    """Native r60m levels of the auxiliary pyramids are reused, not coarsened again from r20m.
+
+    Checked through the logs and the stored values, so the test does not rely on
+    the "skip existing path" guard in `stream_write_dataset`, which would hide a
+    coarsened level on disk.
+    """
+    dt_input = _make_minimal_s2_datatree(raw=False)
+    dt_input.name = "S2A_MSIL2A_20250811T112131"
+    rng = np.random.default_rng(1)
+    aux_vars = {"conditions/mask/l2a_classification": "scl", "quality/probability": "cld"}
+    for base_path, var_name in aux_vars.items():
+        for level, size in (("r20m", 60), ("r60m", 20)):
+            coords = {"x": np.arange(float(size)), "y": np.arange(float(size))}
+            data = rng.integers(0, 12, size=(size, size), dtype="uint8")
+            band = xr.DataArray(data, dims=["y", "x"], coords=coords)
+            dt_input[f"{base_path}/{level}"] = xr.DataTree(xr.Dataset({var_name: band}))
+    output_path = str(tmp_path / "output.zarr")
+
+    with capture_logs() as logs:
+        create_multiscale_from_datatree(
+            dt_input,
+            output_group=zarr.create_group(output_path),
+            enable_sharding=False,
+            spatial_chunk=_BEHAVIOR_SPATIAL_CHUNK,
+            crs=CRS.from_epsg(32632),
+        )
+
+    for base_path, var_name in aux_vars.items():
+        created = {
+            e["level"]
+            for e in logs
+            if e["event"] == "Creating level with resolution" and e["base_path"] == f"/{base_path}"
+        }
+        assert created == {"r120m", "r360m", "r720m"}, base_path
+
+        # The native r60m level holds the source values, not r20m values sampled down.
+        group_path = f"{base_path}/r60m"
+        ds = xr.open_dataset(
+            output_path, engine="zarr", group=group_path, mask_and_scale=False, decode_coords="all"
+        )
+        expected = dt_input[group_path].to_dataset()[var_name].values
+        np.testing.assert_array_equal(ds[var_name].values, expected)
+
+
+def _convention_names(attrs: Mapping[str, Any]) -> set[str]:
+    """Names of the conventions declared in `zarr_conventions`."""
+    return {c["name"] for c in cast("list[dict[str, Any]]", attrs["zarr_conventions"])}
+
+
+def test_create_multiscale_declares_crs_on_conditions_groups(tmp_path: pathlib.Path) -> None:
+    """`conditions/geometry` and `conditions/mask/detector_footprint/r*` declare the tile CRS.
+
+    The angle grids are node-registered: `(x[0], y[0])` is the upper-left corner of
+    the tile, so `spatial:transform` starts there and is not moved by a half cell.
+    Arrays without the x/y dimensions get no grid mapping.
+    See EOPF-Explorer/data-model#346.
+    """
+    dt_input = _make_minimal_s2_datatree(raw=False)
+    rng = np.random.default_rng(2)
+
+    # 23 x 23 nodes with a step of 5000 m, from the upper-left corner of the tile.
+    size, step, ulx, uly = 23, 5000.0, 600000.0, 7800000.0
+    x = ulx + step * np.arange(size)
+    y = uly - step * np.arange(size)
+    dt_input["conditions/geometry"] = xr.DataTree(
+        xr.Dataset(
+            {
+                "mean_sun_angles": (["angle"], rng.uniform(0, 180, 2)),
+                "sun_angles": (["angle", "y", "x"], rng.uniform(0, 180, (2, size, size))),
+                "mean_viewing_incidence_angles": (["band", "angle"], rng.uniform(0, 180, (3, 2))),
+                "viewing_incidence_angles": (
+                    ["band", "detector", "angle", "y", "x"],
+                    rng.uniform(0, 180, (3, 2, 2, size, size)),
+                ),
+            },
+            coords={
+                "x": x,
+                "y": y,
+                "angle": ["zenith", "azimuth"],
+                "band": ["b01", "b02", "b03"],
+                "detector": [1, 2],
+            },
+        )
+    )
+    r60m_coords = dt_input["measurements/reflectance/r60m"].to_dataset().coords
+    footprint = xr.DataArray(
+        rng.integers(0, 3, size=(20, 20), dtype="uint8"), dims=["y", "x"], coords=r60m_coords
+    )
+    dt_input["conditions/mask/detector_footprint/r60m"] = xr.DataTree(
+        xr.Dataset({"b01": footprint})
+    )
+    output_path = str(tmp_path / "output.zarr")
+
+    with capture_logs():
+        create_multiscale_from_datatree(
+            dt_input,
+            output_group=zarr.create_group(output_path),
+            enable_sharding=False,
+            spatial_chunk=_BEHAVIOR_SPATIAL_CHUNK,
+            crs=CRS.from_epsg(32636),
+        )
+
+    geometry = zarr.open_group(output_path, path="conditions/geometry", mode="r")
+    attrs = geometry.attrs.asdict()
+    assert _convention_names(attrs) == {"spatial", "proj"}
+    assert attrs["proj:code"] == "EPSG:32636"
+    assert attrs["spatial:dimensions"] == ["y", "x"]
+    assert attrs["spatial:registration"] == "node"
+    assert attrs["spatial:shape"] == [size, size]
+    assert attrs["spatial:transform"] == [step, 0.0, ulx, 0.0, -step, uly]
+    assert attrs["spatial:bbox"] == [ulx, uly - step * (size - 1), ulx + step * (size - 1), uly]
+
+    assert geometry["sun_angles"].attrs["grid_mapping"] == "spatial_ref"
+    assert geometry["viewing_incidence_angles"].attrs["grid_mapping"] == "spatial_ref"
+    assert "grid_mapping" not in geometry["mean_sun_angles"].attrs
+    assert "grid_mapping" not in geometry["mean_viewing_incidence_angles"].attrs
+
+    detector_footprint = zarr.open_group(
+        output_path, path="conditions/mask/detector_footprint/r60m", mode="r"
+    ).attrs.asdict()
+    assert _convention_names(detector_footprint) == {"spatial", "proj"}
+    assert detector_footprint["proj:code"] == "EPSG:32636"
+    assert detector_footprint["spatial:registration"] == "pixel"
+    assert detector_footprint["spatial:shape"] == [20, 20]
+    assert "spatial:transform" in detector_footprint
+
+
+def test_create_multiscale_builds_atmosphere_pyramid(tmp_path: pathlib.Path) -> None:
+    """`quality/atmosphere` (aot, wvp) gets a pyramid like the reflectance bands.
+
+    Its native r10m/r20m/r60m levels are reused, r120m/r360m/r720m are block means
+    of the level before them with nodata (0) skipped, and the parent group lists all
+    six levels in its `multiscales` layout.
+    """
+    dt_input = _make_minimal_s2_datatree(raw=False)
+    dt_input.name = "S2A_MSIL2A_20250811T112131"
+    rng = np.random.default_rng(3)
+    for level, size in (("r10m", 120), ("r20m", 60), ("r60m", 20)):
+        coords = {"x": np.arange(float(size)), "y": np.arange(float(size))}
+        variables = {}
+        for name in ("aot", "wvp"):
+            data = rng.integers(1, 3000, size=(size, size)).astype("float64") * 0.001
+            data[:2, :2] = np.nan
+            da = xr.DataArray(data, dims=["y", "x"], coords=coords)
+            da.encoding = {"scale_factor": 0.001, "_FillValue": 0, "dtype": np.dtype("uint16")}
+            variables[name] = da
+        dt_input[f"quality/atmosphere/{level}"] = xr.DataTree(xr.Dataset(variables))
+    output_path = str(tmp_path / "output.zarr")
+
+    with capture_logs() as logs:
+        create_multiscale_from_datatree(
+            dt_input,
+            output_group=zarr.create_group(output_path),
+            enable_sharding=False,
+            spatial_chunk=_BEHAVIOR_SPATIAL_CHUNK,
+            crs=CRS.from_epsg(32632),
+        )
+
+    created = {
+        e["level"]
+        for e in logs
+        if e["event"] == "Creating level with resolution"
+        and e["base_path"] == "/quality/atmosphere"
+    }
+    assert created == {"r120m", "r360m", "r720m"}
+
+    parent = zarr.open_group(output_path, path="quality/atmosphere", mode="r")
+    multiscales: Any = parent.attrs["multiscales"]
+    assert [lo["asset"] for lo in multiscales["layout"]] == [
+        "r10m",
+        "r20m",
+        "r60m",
+        "r120m",
+        "r360m",
+        "r720m",
+    ]
+    assert multiscales["resampling_method"] == "average"
+
+    def open_level(name: str) -> xr.Dataset:
+        return xr.open_dataset(
+            output_path, engine="zarr", group=f"quality/atmosphere/{name}", decode_coords="all"
+        )
+
+    r60m, r120m = open_level("r60m"), open_level("r120m")
+    source_r60m = dt_input["quality/atmosphere/r60m"].to_dataset()
+    for name in ("aot", "wvp"):
+        expected = r60m[name].coarsen(x=2, y=2, boundary="trim").mean(skipna=True)  # type: ignore[attr-defined]
+        np.testing.assert_allclose(r120m[name].values, expected.values, atol=0.001)
+        # the native r60m values are kept, not coarsened again from r20m
+        np.testing.assert_allclose(r60m[name].values, source_r60m[name].values, atol=0.001)
+
+
+@pytest.mark.parametrize("enable_sharding", [False, True])
+def test_create_multiscale_chunks_coarsened_levels_like_native_levels(
+    tmp_path: pathlib.Path, enable_sharding: bool
+) -> None:
+    """Every level, native or coarsened, is chunked by `spatial_chunk`.
+
+    `quality/probability` has no native r60m level, so its r60m is coarsened from
+    r20m by a factor of 3 and would otherwise take its chunks from the r20m dask
+    chunks (the r20m shard, or a third of `spatial_chunk`).
+    """
+    dt_input = _make_minimal_s2_datatree(raw=False)
+    dt_input.name = "S2A_MSIL2A_20250811T112131"
+    rng = np.random.default_rng(2)
+    coords = {"x": np.arange(60.0), "y": np.arange(60.0)}
+    cld = xr.DataArray(rng.integers(0, 101, size=(60, 60), dtype="uint8"), dims=["y", "x"])
+    dt_input["quality/probability/r20m"] = xr.DataTree(xr.Dataset({"cld": cld}, coords=coords))
+    output_path = str(tmp_path / "output.zarr")
+    create_multiscale_from_datatree(
+        dt_input,
+        output_group=zarr.create_group(output_path),
+        enable_sharding=enable_sharding,
+        spatial_chunk=_BEHAVIOR_SPATIAL_CHUNK,
+        crs=CRS.from_epsg(32632),
+    )
+
+    root = zarr.open_group(output_path, mode="r")
+    chunks = {
+        path: (array.shape, array.chunks)
+        for path, array in root.members(max_depth=None)
+        if isinstance(array, zarr.Array) and array.ndim == 2
+    }
+    assert "quality/probability/r60m/cld" in chunks
+    assert "quality/probability/r120m/cld" in chunks
+    mismatched = {
+        path: (shape, chunk)
+        for path, (shape, chunk) in chunks.items()
+        if chunk != tuple(min(_BEHAVIOR_SPATIAL_CHUNK, size) for size in shape)
+    }
+    assert not mismatched, mismatched
 
 
 # ---------------------------------------------------------------------------
@@ -590,24 +998,53 @@ def test_create_multiscale_from_datatree_behavior(
 # ---------------------------------------------------------------------------
 
 
-def test_coarsen_variable_classification() -> None:
-    """Classification variables should be downsampled via subsample."""
-    data = np.arange(16, dtype="uint8").reshape(4, 4)
-    var = xr.DataArray(data, dims=["y", "x"], coords={"y": np.arange(4.0), "x": np.arange(4.0)})
-    result = _coarsen_variable("scl", var, factor=2)
+@pytest.mark.parametrize("factor", [2, 3])
+@pytest.mark.parametrize("var_name", ["scl", "b00"])
+def test_coarsen_variable_classification(var_name: str, factor: int) -> None:
+    """Classification variables (SCL, L1C cloud bitmask) take the centre pixel of each block.
+
+    The output coordinates are the block centres, so the centre pixel keeps the
+    classes aligned with the averaged bands. For an even factor there is no single
+    centre pixel and the lower-right one of the middle four is taken.
+    """
+    size = 2 * factor
+    data = np.arange(size * size, dtype="uint8").reshape(size, size)
+    coords = {"y": np.arange(float(size)), "x": np.arange(float(size))}
+    var = xr.DataArray(data, dims=["y", "x"], coords=coords)
+    result = _coarsen_variable(var_name, var, factor=factor)
     assert result.shape == (2, 2)
     assert result.dtype == np.uint8
-    # subsample picks top-left of each 2x2 block
-    np.testing.assert_array_equal(result.values, data[::2, ::2])
+    centre = factor // 2
+    np.testing.assert_array_equal(result.values, data[centre::factor, centre::factor])
+    # The sampled pixel lies on the block centre for odd factors, half a pixel off for even ones.
+    block_centres = np.arange(2) * factor + (factor - 1) / 2
+    np.testing.assert_array_equal(result["x"].values, block_centres)
+    np.testing.assert_array_equal(result["y"].values, block_centres)
+    sampled = coords["x"][centre::factor]
+    assert np.abs(sampled - block_centres).max() == (0 if factor % 2 else 0.5)
+
+
+@pytest.mark.parametrize(
+    ("attrs", "expected_fill"),
+    [({}, 0), ({"fill_value": 255}, None)],
+    ids=["undeclared", "declared"],
+)
+def test_declare_scl_nodata(attrs: dict, expected_fill: int | None) -> None:
+    """SCL gets its NO_DATA class as `_FillValue` only when the source declares no nodata."""
+    scl = xr.DataArray(np.zeros((2, 2), dtype="uint8"), dims=["y", "x"], attrs=attrs)
+    cld = xr.DataArray(np.zeros((2, 2), dtype="uint8"), dims=["y", "x"])
+    result = _declare_scl_nodata(xr.Dataset({"scl": scl, "cld": cld}))
+    assert result["scl"].encoding.get("_FillValue") == expected_fill
+    # 0 is a valid probability, so other variables are left alone.
+    assert "_FillValue" not in result["cld"].encoding
 
 
 def test_coarsen_variable_quality_mask() -> None:
-    """Quality mask variables should be downsampled via max."""
+    """Quality mask downsampling is disabled, so it should raise."""
     data = np.array([[0, 1], [2, 3]], dtype="uint8")
     var = xr.DataArray(data, dims=["y", "x"], coords={"y": np.arange(2.0), "x": np.arange(2.0)})
-    result = _coarsen_variable("quality_cirrus", var, factor=2)
-    assert result.shape == (1, 1)
-    assert result.values.item() == 3
+    with pytest.raises(ValueError, match="quality_mask"):
+        _coarsen_variable("quality_cirrus", var, factor=2)
 
 
 # ---------------------------------------------------------------------------
@@ -645,6 +1082,55 @@ def _make_reflectance_datatree() -> xr.DataTree:
     dt["measurements/reflectance/r10m"] = xr.DataTree(r10m_ds)
     dt["measurements/reflectance/r20m"] = xr.DataTree(r20m_ds)
     return dt
+
+
+@pytest.mark.parametrize("scale_offset_codec", [True, False])
+def test_inject_missing_bands_skips_unmasked_nodata(scale_offset_codec: bool) -> None:
+    """Decoded Zarr v3 input keeps its nodata unmasked; injection must still skip it.
+
+    xarray only masks `_FillValue`, so a decoded CPM Zarr v3 band shows nodata
+    as `0 * scale_factor + add_offset` and declares it only in the EOPF
+    `fill_value` attribute. The codec mode injects decoded float32 values; the
+    ESA layout injects packed integers, with no cast to float.
+    """
+    dt = _make_reflectance_datatree()
+    decoded = np.full((120, 120), 0.3)
+    decoded[0, 0] = -0.1  # nodata (DN 0) in the top-left 2x2 block
+    decoded[2:4, 2:4] = -0.1  # a fully nodata 2x2 block
+    b08 = xr.DataArray(
+        decoded,
+        dims=["y", "x"],
+        coords=dt["measurements/reflectance/r10m"].to_dataset().coords,
+        attrs={"fill_value": 0},
+    )
+    b08.encoding = {"scale_factor": 0.0001, "add_offset": -0.1, "dtype": np.dtype("uint16")}
+    r10m = dt["measurements/reflectance/r10m"].to_dataset().assign(b08=b08)
+    dt["measurements/reflectance/r10m"] = xr.DataTree(r10m)
+    r20m_ds = dt["measurements/reflectance/r20m"].to_dataset()
+
+    result = inject_missing_bands(
+        r20m_ds,
+        dt,
+        target_resolution=20,
+        bands={"b08"},
+        spatial_chunk=1024,
+        scale_offset_codec=scale_offset_codec,
+    )
+
+    values = result["b08"].values
+    if scale_offset_codec:
+        assert values.dtype == np.float32
+        assert values[0, 0] == pytest.approx(0.3)  # the nodata pixel is not averaged in
+        assert np.isnan(values[1, 1])  # a fully nodata block stays nodata
+        assert np.isnan(values).sum() == 1
+    else:
+        assert values.dtype == np.uint16
+        assert result["b08"].attrs["scale_factor"] == pytest.approx(0.0001)
+        assert result["b08"].attrs["add_offset"] == pytest.approx(-0.1)
+        assert result["b08"].encoding["_FillValue"] == 0
+        assert values[0, 0] == 4000  # (0.3 + 0.1) / 0.0001: nodata is not averaged in
+        assert values[1, 1] == 0  # a fully nodata block stays nodata
+        assert (values == 0).sum() == 1
 
 
 def test_inject_missing_bands_respects_bands_filter() -> None:

@@ -1,18 +1,850 @@
 """Utility functions for GeoZarr conversion."""
 
-from typing import Any, Protocol, cast, runtime_checkable
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Literal,
+    Protocol,
+    TypedDict,
+    TypeGuard,
+    cast,
+    runtime_checkable,
+)
 
 import numpy as np
-import rasterio  # noqa: F401  # Import to enable .rio accessor
 import structlog
 import xarray as xr
 import zarr
 import zarr_cm
+from pyproj import CRS
+from pyproj.exceptions import CRSError
 from zarr_cm import GeoProjAttrs, MultiConventionAttrs, MultiscalesAttrs, SpatialAttrs
 from zarr_cm import geo_proj as geo_proj_cm
 from zarr_cm import spatial as spatial_cm
 
+from eopf_geozarr.conversion import constants, encoding_utils, fs_utils
+from eopf_geozarr.data_api.geozarr.types import (
+    XARRAY_ENCODING_KEYS,
+    XarrayDataArrayEncoding,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Hashable, Iterable, Sequence
+
+
+from importlib.util import find_spec
+
+DISTRIBUTED_AVAILABLE = find_spec("distributed") is not None
+
+# Sentinel: distinguish "no explicit fill_value" from a legitimate `None`.
+UNSET: Any = object()
+
+# Dimension names that represent a "band-like" axis (polarization) to allow a per-"band" sharding if they extend beyond ram
+# purposedly doeStn inlcude the 'band' option to not impleemnt on small enOugh arrays
+BAND_LIKE_DIM_NAMES = frozenset({"polarization"})
+
 log = structlog.get_logger()
+
+
+GeoTransform = tuple[float, float, float, float, float, float]
+"""Affine transform as GDAL-style 6-tuple `(a, b, c, d, e, f)`."""
+Bbox = tuple[float, float, float, float]
+"""Bounding box `(xmin, ymin, xmax, ymax)`."""
+
+
+def _has_regular_xy_grid(dataset: xr.Dataset) -> bool:
+    """Whether `dataset` has x/y coordinates with at least two pixels along each axis.
+
+    Then the pixel size is known and `_transform_from_coordinates` can be called.
+    """
+    return (
+        "x" in dataset.coords
+        and "y" in dataset.coords
+        and len(dataset.coords["x"].values) >= 2
+        and len(dataset.coords["y"].values) >= 2
+    )
+
+
+def _transform_from_coordinates(dataset: xr.Dataset) -> GeoTransform:
+    """Affine transform of the dataset's x/y grid. Requires `_has_regular_xy_grid(dataset)`."""
+    x_coords = dataset.coords["x"].values
+    y_coords = dataset.coords["y"].values
+    pixel_size_x = float(np.abs(x_coords[1] - x_coords[0]))
+    pixel_size_y = float(np.abs(y_coords[1] - y_coords[0]))
+    # Coordinates are pixel centres; the transform origin is the outer pixel edge.
+    x_min = float(x_coords.min()) - pixel_size_x / 2
+    y_max = float(y_coords.max()) + pixel_size_y / 2
+    return (pixel_size_x, 0.0, x_min, 0.0, -pixel_size_y, y_max)
+
+
+def _bbox_from_coordinates(dataset: xr.Dataset) -> list[float]:
+    """Outer pixel edges ``[xmin, ymin, xmax, ymax]`` of the dataset's x/y grid.
+
+    Falls back to the coordinate extent when the grid has fewer than two pixels
+    along an axis, because the pixel size is then unknown.
+    """
+    if not _has_regular_xy_grid(dataset):
+        return _coordinate_extent(dataset)
+
+    pixel_size_x, _, x_min, _, neg_pixel_size_y, y_max = _transform_from_coordinates(dataset)
+    x_max = x_min + dataset.sizes["x"] * pixel_size_x
+    y_min = y_max + dataset.sizes["y"] * neg_pixel_size_y
+    return [x_min, y_min, x_max, y_max]
+
+
+def _rio_transform(dataset: xr.Dataset) -> GeoTransform:
+    """Affine transform from the rio accessor.
+
+    Raises AttributeError, TypeError or ValueError when the dataset has no usable
+    one; check `_has_rio_transform(dataset)` first.
+    """
+    rio_value = dataset.rio.transform
+    if callable(rio_value):
+        rio_value = rio_value()
+    # rio transform value is dynamically typed; it is iterable at runtime.
+    rio_iter = cast("tuple[float, ...]", tuple(rio_value))  # pyright: ignore[reportArgumentType]
+    a, b, c, d, e, f = (float(value) for value in rio_iter[:6])
+    return (a, b, c, d, e, f)
+
+
+def _has_rio_transform(dataset: xr.Dataset) -> bool:
+    """Whether `_rio_transform(dataset)` can be called."""
+    try:
+        _rio_transform(dataset)
+    except (AttributeError, TypeError, ValueError):
+        return False
+    return True
+
+
+def _has_spatial_transform(dataset: xr.Dataset) -> bool:
+    """Whether `_preferred_spatial_transform(dataset)` can be called."""
+    return _has_regular_xy_grid(dataset) or _has_rio_transform(dataset)
+
+
+def _rio_transform_matches_coordinates(
+    transform: GeoTransform, coordinate_transform: GeoTransform
+) -> bool:
+    """Check whether rio-derived metadata matches the current x/y grid."""
+    return all(np.isclose(a, b) for a, b in zip(transform, coordinate_transform, strict=False))
+
+
+def _preferred_spatial_transform(dataset: xr.Dataset) -> GeoTransform:
+    """Prefer rio metadata only when it matches the current coordinate grid.
+
+    Requires `_has_spatial_transform(dataset)`.
+    """
+    if not _has_rio_transform(dataset):
+        return _transform_from_coordinates(dataset)
+    rio_transform = _rio_transform(dataset)
+    if not _has_regular_xy_grid(dataset):
+        return rio_transform
+
+    coordinate_transform = _transform_from_coordinates(dataset)
+    if not all(value == 0 for value in rio_transform) and _rio_transform_matches_coordinates(
+        rio_transform, coordinate_transform
+    ):
+        return rio_transform
+    return coordinate_transform
+
+
+def _band_like_dim_index(var_data: xr.DataArray) -> int | None:
+    """Index of the band-like dimension (see `BAND_LIKE_DIM_NAMES`) of `var_data`.
+
+    Only arrays with more than two dimensions can have one; returns None otherwise
+    or when no dimension is band-like.
+    """
+    if len(var_data.dims) <= 2:
+        log.info(
+            "Band-like dimension index is only looked up for arrays with more than two dimensions",
+            dims=var_data.dims,
+            band_like_dim=BAND_LIKE_DIM_NAMES,
+        )
+    else:
+        for i, dim in enumerate(var_data.dims):
+            if dim in BAND_LIKE_DIM_NAMES:
+                return i
+    return None
+
+
+def _rechunk_ds(ds: xr.Dataset, spatial_chunk: int) -> xr.Dataset:
+    chunks = {dim: (min(spatial_chunk, size)) for dim, size in ds.sizes.items()}
+    return ds.chunk(chunks)
+
+
+def _rechunk_iterable(
+    iterable: Iterable, encoding: dict[str, XarrayDataArrayEncoding]
+) -> dict[Hashable, xr.DataArray]:
+    collector: dict[Hashable, xr.DataArray] = {}
+    for var_name, var_data in iterable:
+        if str(var_name) in encoding:
+            var_encoding = encoding[str(var_name)]
+
+            # If sharding is enabled, rechunk based on shard dimensions
+            shards_encoding = var_encoding.get("shards")
+            chunks_encoding = var_encoding.get("chunks")
+            if shards_encoding is not None:
+                target_chunks = shards_encoding  # Use shard dimensions for rechunking
+            elif chunks_encoding is not None:
+                target_chunks = chunks_encoding  # Fallback to chunk dimensions
+            else:
+                # No specific chunking needed, use original variable
+                collector[var_name] = var_data
+                continue
+
+            # Create chunk dict using the actual dimensions of the variable
+            if len(var_data.dims) == len(target_chunks):
+                chunk_dict = dict(zip(var_data.dims, target_chunks, strict=True))
+
+                # Rechunk the variable to match the target dimensions
+                collector[var_name] = var_data.chunk(chunk_dict)
+            else:
+                raise ValueError(
+                    f"Given dataarray '{var_name}' with dimension '{var_data.dims}' has different shape than chunks '{target_chunks}'"
+                )
+        else:
+            # No specific chunking needed, use original variable
+            collector[var_name] = var_data
+    return collector
+
+
+def _is_bbox(value: object) -> TypeGuard[Sequence[float]]:
+    """Whether *value* is a ``spatial:bbox``: a list or tuple of four numbers.
+
+    ``spatial:bbox`` is read from stored metadata, so its type is not known
+    statically; this verifies the shape at runtime rather than asserting it.
+    """
+    return (
+        isinstance(value, (list, tuple))
+        and len(value) == 4
+        and all(isinstance(v, (int, float)) for v in value)
+    )
+
+
+def _as_bbox(value: Sequence[float]) -> Bbox:
+    """Return *value* as a 4-tuple of floats. Requires `_is_bbox(value)`."""
+    return (float(value[0]), float(value[1]), float(value[2]), float(value[3]))
+
+
+def _has_proj_crs(attrs: Mapping[str, Any]) -> bool:
+    """Whether a group's attributes declare a CRS with ``proj:code``, ``proj:wkt2`` or ``proj:projjson``."""
+    return (
+        isinstance(attrs.get("proj:code"), str)
+        or isinstance(attrs.get("proj:wkt2"), str)
+        or isinstance(attrs.get("proj:projjson"), dict)
+    )
+
+
+def _crs_from_attrs(attrs: Mapping[str, Any]) -> CRS:
+    """Resolve a pyproj CRS from a group's ``proj:*`` attributes. Requires `_has_proj_crs(attrs)`.
+
+    Uses ``proj:code``, else ``proj:wkt2``, else ``proj:projjson``. Raises
+    `pyproj.exceptions.CRSError` for a malformed value, since the attributes come
+    from stored metadata.
+    """
+    code = attrs.get("proj:code")
+    if isinstance(code, str):
+        return CRS.from_user_input(code)
+    wkt2 = attrs.get("proj:wkt2")
+    if isinstance(wkt2, str):
+        return CRS.from_wkt(wkt2)
+    return CRS.from_json_dict(attrs["proj:projjson"])
+
+
+def optimization_summary(dt_input: xr.DataTree, dt_output: xr.DataTree, output_path: str) -> None:
+    """Print optimization summary statistics."""
+    # Count groups
+    input_groups = len(dt_input.groups) if hasattr(dt_input, "groups") else 0
+    output_groups = len(dt_output.groups) if hasattr(dt_output, "groups") else 0
+
+    log.info(
+        "OPTIMIZATION SUMMARY",
+        input_groups=input_groups,
+        output_groups=output_groups,
+        output_path=output_path,
+        groups=[g for g in dt_output.groups if g != "."],
+    )
+
+
+def create_result_datatree(output_path: str) -> xr.DataTree:
+    """Create result DataTree from written output."""
+    storage_options = fs_utils.get_storage_options(output_path)
+    return xr.open_datatree(
+        output_path,
+        engine="zarr",
+        chunks="auto",
+        storage_options=storage_options,
+    )
+
+
+def updated_root_consolidation(
+    dt_input: xr.DataTree,
+    output_path: str,
+    datasets: Mapping[str, object],
+    additional_consolidate_paths: list[str] | None = None,
+) -> None:
+    """
+    Simple root-level and sub-root level metadata consolidation with proper zarr group creation.
+    Consolidation has to happen from child first to prevent possible overwriting issues if root is consolidated first.
+    The root (and subroot) metadata is written from `dt_input.attrs`, so product-specific STAC
+    additions (e.g. the S2 assets) have to be applied to them before calling this function.
+    Three steps have to be done to achieve a uniform processing of all modes:
+        1.) Create consolidated 'measurement' groups for S1, S2 (in reflectance), and S3
+        2.) Consolidate any additional groups which are added (this is reserved for multiscale groups)
+        3.) Write metadata for subroots (first) and roots, and consolidate subroots OR root.
+            Every `stac_discovery` asset of a band array (measurements and multiscale levels,
+            see `band_array_paths`) gets its STAC `statistics`.
+    Note: The addition of multiscale induced assets to STAC has to be implemented before this function call with add_multiscale_pyramids_to_stac_metadata(...)
+    Note: Nothing may write group attributes after this call, else the root's consolidated metadata becomes stale
+    """
+    # this might be a potential issue for s3, as many paths added to output_path are '/*' which will lead to '*//*'
+    output_path = output_path.rstrip("/")
+
+    def _group_url(group_path: str) -> str:
+        return f"{output_path}/{group_path.strip('/')}"
+
+    # step 1: consolidate all /measurements (inlcuding subroots and S2 reflectance)
+    for group_path in datasets:
+        _, _, name = group_path.rstrip("/").rpartition("/")
+        if name == "measurements":
+            zarr.consolidate_metadata(_group_url(group_path), zarr_format=constants.ZARR_FORMAT)
+
+    # step 2: consolidate any additional groups (multiscales, ...) which are passed to this function
+    if additional_consolidate_paths:
+        for additional_path in additional_consolidate_paths:
+            zarr.consolidate_metadata(
+                _group_url(additional_path), zarr_format=constants.ZARR_FORMAT
+            )
+
+    # step 3: add metadata to subroots and roots, consolidated either one
+    # subroot groups are only present for s1, and we need to consolidate its measurements with /subgroup/measurements
+    # its guaranteed, that this is the deepest consolidation for the dtree, above it is only the subroot
+    subroot_groups = get_subroots(dt_input.groups)
+
+    # STAC statistics of the band assets (measurements and multiscale levels). Asset hrefs
+    # are relative to the store root (also in S1 subroots), so the statistics are computed
+    # once for root and subroots.
+    stac_attrs = {
+        group: dt_input[group].attrs if group else dt_input.attrs
+        for group in ("", *sorted(subroot_groups or ()))
+    }
+    statistics = compute_array_statistics(
+        output_path,
+        band_array_paths(
+            output_path,
+            {path for attrs in stac_attrs.values() for path in stac_asset_array_paths(attrs)},
+        ),
+    )
+
+    if subroot_groups:
+        for subroot in subroot_groups:
+            # add spatial and stac related metadata
+            write_store_root_metadata(
+                _group_url(subroot),
+                attrs=cast(
+                    "dict[str, dict[str, Any]]",
+                    with_stac_asset_statistics(stac_attrs[subroot], statistics),
+                ),
+            )
+
+            # consolidate the subroot itself
+            zarr.consolidate_metadata(_group_url(subroot), zarr_format=constants.ZARR_FORMAT)
+
+    # also add the geo and stac metadata to the root
+    write_store_root_metadata(
+        output_path,
+        attrs=cast(
+            "dict[str, dict[str, Any]]", with_stac_asset_statistics(stac_attrs[""], statistics)
+        ),
+    )
+
+    # consolidate metadata in root OR in each subroot
+    if not subroot_groups:
+        zarr.consolidate_metadata(output_path, zarr_format=constants.ZARR_FORMAT)
+
+
+def write_store_root_metadata(output_path: str, attrs: dict[str, dict[str, Any]]) -> None:
+    """Function wrapper for calling two metadata writing functions to add geo and stac metadata to zarr groups."""
+    write_store_geo_metadata(output_path, input_root_attrs=attrs)
+    write_store_stac_metadata(output_path, input_root_attrs=attrs)
+
+
+def get_subroots(groups: tuple[str, ...]) -> set[str] | None:
+    subroots = set()
+    for path in groups:
+        parent, _, name = path.rstrip("/").rpartition("/")
+        if name in constants.SUBROOT_MARKERS and parent and parent not in subroots:
+            subroots.add(parent)
+    return subroots or None
+
+
+def _node_transform_from_coordinates(dataset: xr.Dataset) -> GeoTransform:
+    """Affine transform from array indices to the x/y node coordinates.
+
+    For a node-registered grid, index `(0, 0)` is at `(x[0], y[0])`: the coordinates
+    are not moved by a half cell. Requires `_has_regular_xy_grid(dataset)`.
+    """
+    x_coords = dataset.coords["x"].values
+    y_coords = dataset.coords["y"].values
+    step_x = float(x_coords[1] - x_coords[0])
+    step_y = float(y_coords[1] - y_coords[0])
+    return (step_x, 0.0, float(x_coords[0]), 0.0, step_y, float(y_coords[0]))
+
+
+def _coordinate_extent(dataset: xr.Dataset) -> list[float]:
+    """Extent ``[xmin, ymin, xmax, ymax]`` of the x/y coordinate values."""
+    x_coords = dataset.coords["x"].values
+    y_coords = dataset.coords["y"].values
+    return [
+        float(x_coords.min()),
+        float(y_coords.min()),
+        float(x_coords.max()),
+        float(y_coords.max()),
+    ]
+
+
+def write_dataset_geo_metadata(
+    dataset: xr.Dataset,
+    grid_mapping_var_name: str = "spatial_ref",
+    crs: CRS | None = None,
+    registration: Literal["pixel", "node"] = "pixel",
+) -> xr.Dataset:
+    """
+    Return a copy of the dataset with geographic metadata added; `dataset` is not modified.
+    Requires a crs or a dataset from which a CRS can be derived.
+
+    Args:
+        dataset: Dataset to add metadata to
+        grid_mapping_var_name: Name for grid mapping variable
+        crs: Coordinate Reference System to use (if None, attempts to detect from dataset)
+        registration: `spatial:registration` of the grid. With `"pixel"`, the x/y
+            coordinates are cell centres, and `spatial:bbox` and `spatial:transform`
+            refer to the outer cell edges. With `"node"`, the values are at the x/y
+            coordinates, and `spatial:bbox` and `spatial:transform` refer to these
+            coordinates (e.g. the Sentinel-2 sun and viewing angle grids).
+
+    Returns:
+        The dataset with the metadata, or an unchanged copy if no CRS is found.
+    """
+    # Shallow copy: new variables with their own attrs and encoding, data is shared.
+    dataset = dataset.copy(deep=False)
+
+    # Use provided CRS or try to detect from dataset
+    if crs is None:
+        for var in dataset.data_vars.values():
+            if hasattr(var, "rio") and var.rio.crs:
+                crs = var.rio.crs
+                break
+            if "proj:epsg" in var.attrs:
+                epsg = var.attrs["proj:epsg"]
+                crs = CRS.from_epsg(epsg)
+                break
+
+    if crs is not None:
+        # Write CRS using rioxarray
+        # NOTE: for now rioxarray only supports writing grid mapping using CF conventions
+        dataset.rio.write_crs(crs, grid_mapping_name=grid_mapping_var_name, inplace=True)
+        dataset.rio.write_grid_mapping(grid_mapping_var_name, inplace=True)
+        dataset.attrs["grid_mapping"] = grid_mapping_var_name
+
+        has_xy_dims = "x" in dataset.dims and "y" in dataset.dims
+        for var in dataset.data_vars.values():
+            # A variable without the x/y dimensions (e.g. a mean angle per band)
+            # is not on the grid, so it gets no grid mapping.
+            if has_xy_dims and not {"x", "y"} <= set(var.dims):
+                var.attrs.pop("grid_mapping", None)
+                var.encoding.pop("grid_mapping", None)
+                continue
+            var.rio.write_grid_mapping(grid_mapping_var_name, inplace=True)
+            var.attrs["grid_mapping"] = grid_mapping_var_name
+
+        # Also add proj: and spatial: zarr conventions at dataset level
+        # TODO : Remove once rioxarray supports writing these conventions directly
+        # https://github.com/corteva/rioxarray/pull/883
+
+        # Assemble spatial convention data
+        spatial_data: spatial_cm.SpatialAttrs = {
+            "spatial:dimensions": ["y", "x"],  # Required field
+            "spatial:registration": registration,
+        }
+
+        # Calculate and add spatial bbox if coordinates are available
+        if "x" in dataset.coords and "y" in dataset.coords:
+            if registration == "node":
+                spatial_data["spatial:bbox"] = _coordinate_extent(dataset)
+                if _has_regular_xy_grid(dataset):
+                    spatial_data["spatial:transform"] = list(
+                        _node_transform_from_coordinates(dataset)
+                    )
+            else:
+                spatial_data["spatial:bbox"] = _bbox_from_coordinates(dataset)
+
+                if _has_spatial_transform(dataset):
+                    spatial_transform = _preferred_spatial_transform(dataset)
+                    # Only add spatial:transform if we have valid transform data (not all zeros)
+                    if not all(t == 0 for t in spatial_transform):
+                        spatial_data["spatial:transform"] = list(spatial_transform)
+
+            # Add spatial shape if data variables exist. Take it from the x/y
+            # dimensions: the first variable is not always on the grid.
+            if dataset.data_vars:
+                if has_xy_dims:
+                    spatial_data["spatial:shape"] = [dataset.sizes["y"], dataset.sizes["x"]]
+                else:
+                    first_var = next(iter(dataset.data_vars.values()))
+                    if first_var.ndim >= 2:
+                        height, width = first_var.shape[-2:]
+                        spatial_data["spatial:shape"] = [height, width]
+
+        # Build validated spatial + proj convention attrs (data + CMOs) via zarr-cm
+        dataset.attrs.update(build_convention_attrs(spatial=spatial_data, crs=crs))
+
+    return dataset
+
+
+def stream_write_dataset(
+    dataset: xr.Dataset,
+    *,
+    path: str,
+    group: zarr.Group,
+    encoding: dict[str, XarrayDataArrayEncoding],
+    add_geo_metadata: bool = False,
+    chunk_and_shard_coords: bool = True,
+    crs: CRS | None = None,
+    registration: Literal["pixel", "node"] = "pixel",
+) -> xr.Dataset:
+    """
+    Stream write a lazy dataset with advanced chunking and sharding.
+
+    This is where the magic happens: all the lazy downsampling operations
+    are executed as the data is streamed to storage with optimal performance.
+
+    Args:
+        dataset: Dataset to write
+        dataset_path: Output path for dataset
+        encoding: Encoding dictionary for variables
+        enable_sharding: Enable Zarr v3 sharding
+        registration: `spatial:registration` of the grid, used with
+            `add_geo_metadata` (see `write_dataset_geo_metadata`)
+
+    Returns:
+        Written dataset
+    """
+    # Check if level already exists
+    if path in group:
+        log.info(
+            "Level path {} already exists. Skipping write.",
+            dataset_path=path,
+        )
+        # The zarr backend accepts a zarr `Store` here at runtime, but xarray's
+        # `open_dataset` stub only types the first arg as path/buffer/datastore.
+        return xr.open_dataset(
+            group.store,  # type: ignore[arg-type]
+            engine="zarr",
+            chunks={},
+            decode_coords="all",
+            group=path,
+            mask_and_scale=False,
+        )
+
+    log.info("Streaming computation and write to {}", dataset_path=path)
+    log.info("Variables", variables=list(dataset.data_vars.keys()))
+
+    # Rechunk dataset to align with encoding
+    dataset = rechunk_dataset_for_encoding(
+        dataset, encoding, chunk_and_shard_coords=chunk_and_shard_coords
+    )
+
+    if add_geo_metadata:
+        dataset = write_dataset_geo_metadata(dataset, crs=crs, registration=registration)
+
+    # Sanitize NaN values in dataset attributes before writing
+    dataset = fs_utils.sanitize_dataset_attributes(dataset)
+
+    # Write with streaming computation and progress tracking
+    # The to_zarr operation will trigger all lazy computations
+
+    write_job = dataset.to_zarr(
+        store=group.store,
+        mode="w",
+        consolidated=False,
+        zarr_format=constants.ZARR_FORMAT,
+        encoding=encoding,
+        group=path,
+        compute=False,  # Create job first for progress tracking
+    )
+    write_job = write_job.persist()
+
+    if DISTRIBUTED_AVAILABLE:
+        try:
+            import distributed
+
+            # Try to get current client for better status monitoring
+            try:
+                client = distributed.Client.current()
+                # client.compute is untyped (returns Any); verify we got a
+                # Future rather than asserting it with a cast.
+                future = client.compute(write_job)
+                if not isinstance(future, distributed.Future):
+                    raise TypeError(f"expected a distributed.Future, got {type(future).__name__}")
+                log.info("Using distributed client for write job monitoring")
+
+                try:
+                    distributed.progress(future, notebook=False)
+                except Exception as progress_error:
+                    log.warning("Could not display progress bar: {}", e=progress_error)
+
+                # Get result and raise if computation failed
+                future.result()
+            except ValueError:
+                # No current client, fall back to regular distributed.progress
+                log.info("No distributed client available, using regular progress")
+                distributed.progress(write_job, notebook=False)
+                write_job.compute()
+
+        except Exception as e:
+            log.warning("Could not use distributed features: {}", e=e)
+            write_job.compute()
+    else:
+        log.info("Writing zarr file...")
+        write_job.compute()
+
+    log.info("Streaming write complete for dataset {}", dataset_path=path)
+    return dataset
+
+
+def rechunk_dataset_for_encoding(
+    dataset: xr.Dataset,
+    encoding: dict[str, XarrayDataArrayEncoding],
+    chunk_and_shard_coords: bool = False,
+) -> xr.Dataset:
+    """
+    Rechunk dataset variables to align with sharding dimensions when sharding is enabled.
+
+    When using Zarr v3 sharding, Dask chunks must align with shard dimensions to avoid
+    checksum validation errors.
+
+    chunk_and_shard_coords: bool
+        allows (primarily) the sharding of coordinate arrays, usually not too relevant but
+        takes effect for large 2dim coordinate arrays eg. lat/lon S3A OLCI LFR
+    """
+    if chunk_and_shard_coords:
+        # Create new dataset with rechunked variables, also sharding coordinates
+        rechunked_vars = _rechunk_iterable(iterable=dataset.data_vars.items(), encoding=encoding)
+        rechunked_cords = _rechunk_iterable(iterable=dataset.coords.items(), encoding=encoding)
+
+        return xr.Dataset(rechunked_vars, coords=rechunked_cords, attrs=dataset.attrs)
+    # Create new dataset with rechunked variables, preserving coordinates
+    rechunked_vars = _rechunk_iterable(iterable=dataset.data_vars.items(), encoding=encoding)
+
+    return xr.Dataset(rechunked_vars, coords=dataset.coords, attrs=dataset.attrs)
+
+
+def get_chunking_for_encoding(
+    var_data: xr.DataArray, shard_along_smallest_dimension: bool = False
+) -> tuple[int, ...]:
+    """
+    requires a prior rechunking of the dataset by calling _rechunk_ds() to rechunk non-metadata arrays to spatial_chunk
+    get a tuple of maximal chunksize for the dataarray
+    -> (spatial_chukn, spatial_chukn) for spatial arrays
+    -> (x, y, z, ..) for multidimensional metadata arrays (just to allow sharding later on)
+
+    Args:
+        var_data: DataArray to get the chunks from
+
+    """
+    if var_data.chunks:
+        # get the maximal chunk shape for zarr encoding -> theoretically it wouldnt be necessary to take the max, as non-uniform chukning (1024, 806)
+        # has irregular chunksizes trailing, but the syntax and goal of the code is much clearer this way
+        max_chunksizes = [max(c) for c in var_data.chunks]
+
+        if shard_along_smallest_dimension:
+            band_dim = _band_like_dim_index(var_data)
+            if band_dim is not None:
+                max_chunksizes[band_dim] = 1
+
+        return tuple(max_chunksizes)
+    raise ValueError(
+        f"Datavariable {var_data.name!r} is not chunked already, cannot derive Zarr encoding chunks -> will lead to unchunked array"
+    )
+
+
+def _forward_unpacked_encoding(
+    var_name: Hashable, var_data: xr.DataArray, var_encoding: XarrayDataArrayEncoding
+) -> XarrayDataArrayEncoding:
+    """Update the source encoding of an unpacked variable, with an explicit Zarr fill value."""
+    # Pin the Zarr fill_value rather than letting xarray versions infer different ones.
+    fv = explicit_fill_value(var_data)
+    if fv is not UNSET:
+        var_encoding["fill_value"] = fv
+    elif "fill_value" in var_data.attrs:
+        # On Zarr v3 CPM products the EOPF `fill_value` attribute is the only nodata value.
+        var_encoding["_FillValue"] = var_data.attrs["fill_value"]
+
+    # Integer variables without CF packing (e.g. SCL) also need a CF `_FillValue`,
+    # as packed variables have, since some clients require it. Only a declared
+    # nodata value is used: the Zarr fill value (often 0) can be valid data, e.g.
+    # for probabilities and bitmasks.
+    if np.issubdtype(var_data.dtype, np.integer):
+        nodata = var_encoding.get("_FillValue", encoding_utils.find_fill_value(var_data))
+        if nodata is not None:
+            var_encoding["_FillValue"] = int(nodata)
+            var_encoding.setdefault("fill_value", int(nodata))
+            # Keep it on the variable too: the attributes are sanitized afterwards,
+            # and the coarser pyramid levels are built from this variable.
+            var_data.encoding["_FillValue"] = int(nodata)
+
+    for key in XARRAY_ENCODING_KEYS - {"compressors", "shards", "chunks", "fill_value"}:
+        if key in var_data.encoding:
+            var_encoding[key] = var_data.encoding[key]
+
+    unknown = set(var_data.encoding) - XARRAY_ENCODING_KEYS
+    if unknown:
+        log.warning("Unknown encoding keys in %s: %s", var_name, unknown)
+
+    return var_encoding
+
+
+def build_dataarray_encoding(
+    var: xr.DataArray,
+    enable_sharding: bool = True,
+    compression_level: int = 3,
+    shard_along_smallest_dimension: bool = False,
+) -> XarrayDataArrayEncoding:
+    import math
+
+    from zarr.codecs import BloscCodec
+
+    _encoding: XarrayDataArrayEncoding = {}
+    compressor = BloscCodec(cname="zstd", clevel=compression_level, shuffle="shuffle", blocksize=0)
+
+    encoding_chunks = get_chunking_for_encoding(var, shard_along_smallest_dimension)
+
+    _encoding["chunks"] = encoding_chunks
+    _encoding["compressors"] = (compressor,)
+
+    # --- Shards: cover the whole array, one shard per array -----------
+    if enable_sharding:
+        # select next largest mutliple of chunksize to fit full array
+        shards_ = [
+            math.ceil(shape / chunk) * chunk
+            for shape, chunk in zip(var.shape, encoding_chunks, strict=True)
+        ]
+        if shard_along_smallest_dimension:
+            band_dim = _band_like_dim_index(var)
+            if band_dim is None:
+                log.warning(
+                    "shard_along_smallest_dimension=True but %s has no "
+                    "recognized band-like dimension (%s); falling back to "
+                    "whole-array sharding",
+                    var.name,
+                    list(var.dims),
+                )
+            else:
+                shards_[band_dim] = encoding_chunks[band_dim]
+
+        _encoding["shards"] = tuple(shards_)
+    else:
+        _encoding["shards"] = None
+
+    return _encoding
+
+
+def create_uniform_encoding(
+    dataset: xr.Dataset,
+    *,
+    enable_sharding: bool = True,
+    compression_level: int = 3,
+    scale_offset_codec: bool = False,
+    chunk_and_shard_coords: bool = False,
+    shard_along_smallest_dimension: bool = False,
+) -> dict[str, XarrayDataArrayEncoding]:
+    """
+    Create encoding (compression, chunking, sharding) for a dataset.
+
+    Chunking is taken from the input dataset's existing chunks which HAS to be present, which has to be enforced before calling this fucntion.
+    Tests inside this fucntion from `get_chunking_for-encoding` will raise a ValueError if no chunks are present. Sharding always covers the *entire* array along every
+    dimension, sized as the smallest multiple of that dimension's chunk size
+    that is >= the array's shape — so a shard always contains a whole number
+    of chunks and there is exactly one shard per array. This avoids partial
+    edge chunks ending up in their own oddly-sized shard when e.g. shape=1830
+    and chunk=1024 (shard becomes 2048, i.e. 2 chunks, not some 1830-based
+    value that would clip/overlap the second chunk).
+
+    Packed variables (see `packing_of`) keep their source integer dtype on disk.
+    By default they are written as in the ESA product: packed integers with CF
+    `scale_factor`, `add_offset` and `_FillValue`, and they stay packed integers
+    in `dataset` (no cast to float). With `scale_offset_codec`, they are
+    replaced in `dataset` by their decoded float32 values, and the Zarr
+    `scale_offset` + `cast_value` codecs pack them, with no CF scale
+    attributes. Other variables keep their dtype and fill value.
+
+    """
+    encoding: dict[str, XarrayDataArrayEncoding] = {}
+
+    for var_name in list(dataset.data_vars):
+        packing = encoding_utils.packing_of(dataset[var_name])
+        if packing is not None:
+            dataset[var_name] = encoding_utils.normalize_packed(
+                dataset[var_name], packing, scale_offset_codec=scale_offset_codec
+            )
+        else:
+            dataset[var_name] = encoding_utils._drop_trivial_scaling(dataset[var_name])
+
+        var_data = dataset[var_name]
+        var_encoding = build_dataarray_encoding(
+            var_data,
+            enable_sharding=enable_sharding,
+            compression_level=compression_level,
+            shard_along_smallest_dimension=shard_along_smallest_dimension,
+        )
+
+        # `to_zarr(encoding=...)` replaces each variable's `.encoding`, so the
+        # variables keep their packing for the pyramid levels while only the
+        # keys below are written.
+        if packing is not None and not scale_offset_codec:
+            # The data are already the packed integers and the CF `scale_factor`
+            # and `add_offset` are attributes, so xarray writes them unchanged.
+            if packing.fill_value is not None:
+                var_encoding["_FillValue"] = packing.fill_value
+        elif packing is not None:
+            var_encoding["filters"] = encoding_utils._scale_offset_filters(packing)
+            var_encoding["fill_value"] = "NaN"
+            # CF _FillValue attribute for xarray issue #11345.
+            var_data.attrs["_FillValue"] = np.nan
+        else:
+            var_encoding = _forward_unpacked_encoding(var_name, var_data, var_encoding)
+            # Sanitize source-only attributes (replace dict — ``.update`` cannot
+            # remove keys, so stale ``_eopf_attrs`` / ``dtype`` / ``valid_*`` would
+            # otherwise leak into the output).
+            is_float = np.issubdtype(var_data.dtype, np.floating)
+            var_data.attrs = sanitize_array_attrs(var_data.attrs, is_decoded_float=is_float)
+
+        encoding[str(var_name)] = var_encoding
+
+    for coord_name, coord_data in dataset.coords.items():
+        # coord_encoding: XarrayDataArrayEncoding = {}
+
+        if chunk_and_shard_coords:
+            if (
+                coord_name in dataset.xindexes
+            ):  # skip indexed coords which are likely not chunked -> check for chunked
+                continue
+            coord_encoding = build_dataarray_encoding(
+                coord_data,
+                enable_sharding=enable_sharding,
+                compression_level=compression_level,
+                shard_along_smallest_dimension=shard_along_smallest_dimension,
+            )
+        else:
+            coord_encoding: XarrayDataArrayEncoding = {"compressors": ()}
+
+        coord_data.attrs = sanitize_array_attrs(coord_data.attrs)
+        encoding[str(coord_name)] = coord_encoding
+
+    return encoding
 
 
 @runtime_checkable
@@ -46,7 +878,7 @@ def proj_attrs_for_crs(crs: CRSLike | None) -> GeoProjAttrs:
 
 def build_convention_attrs(
     *,
-    spatial: SpatialAttrs,
+    spatial: SpatialAttrs | None,
     crs: CRSLike | None,
     multiscales: MultiscalesAttrs | None = None,
 ) -> MultiConventionAttrs:
@@ -65,18 +897,253 @@ def build_convention_attrs(
     conventions: dict[zarr_cm.ConventionName, MultiscalesAttrs | SpatialAttrs | GeoProjAttrs] = {}
     if multiscales is not None:
         conventions["multiscales"] = multiscales
-    conventions["spatial"] = spatial
+
+    if spatial is not None:
+        conventions["spatial"] = spatial
+
     proj = proj_attrs_for_crs(crs)
     if proj:
         conventions["geo-proj"] = proj
+
     # create_many validates each convention and emits its CMO. It returns a
     # generic JSON dict; narrow to the combined convention TypedDict.
     result = zarr_cm.create_many(conventions)
     return cast("MultiConventionAttrs", result)
 
 
-# Sentinel: distinguish "no explicit fill_value" from a legitimate `None`.
-UNSET: Any = object()
+def add_multiscale_pyramids_to_stac_metadata(
+    datasets: Mapping[str, object], dt_attributes: dict[Hashable, Any]
+) -> dict[Hashable, Any]:
+    """Add a `stac_discovery` asset for every written array that no asset references yet.
+
+    Covers the multiscale levels and the bands injected into native levels (e.g. b08
+    in r20m/r60m), so every band can carry its STAC statistics. A new asset is keyed
+    `<variable>_<group name>` (e.g. `b02_r120m`); a key already in use is not replaced.
+    """
+    stac_attrs = dt_attributes.get("stac_discovery", {}).get("assets")
+    if not stac_attrs:
+        return dt_attributes
+
+    existing_hrefs = {
+        asset["href"].strip("/")
+        for asset in stac_attrs.values()
+        if isinstance(asset, Mapping) and _is_store_href(asset.get("href"))
+    }
+
+    for group_path, ds in datasets.items():
+        if ds is None:
+            continue
+        # catch object != dataset for typing
+        if not isinstance(ds, xr.Dataset):
+            log.warning("Found non-dataset object in datasets!", dataset=ds)
+            continue
+        resolution = group_path.rsplit("/", 1)[-1]  # "r120m"
+        for var_name in ds.data_vars:
+            href = f"{group_path}/{var_name}"
+            if var_name == "spatial_ref" or href.strip("/") in existing_hrefs:
+                continue
+            asset_key = f"{var_name}_{resolution}"
+            if asset_key in stac_attrs:
+                log.warning(
+                    "STAC asset key already in use, not adding an asset", asset=asset_key, href=href
+                )
+                continue
+            stac_attrs[asset_key] = {"href": href, "title": asset_key}
+
+    return dt_attributes
+
+
+class StacStatistics(TypedDict, total=False):
+    """STAC Statistics Object (STAC 1.1 common metadata).
+
+    Computed from the values as stored in the array, i.e. before a CF scale/offset
+    (`raster:scale`/`raster:offset`) is applied, with the nodata value masked. For
+    packed bands they are in counts, which is what clients that do not apply the
+    scale/offset (e.g. ol-stac) need. With the Zarr scale-offset codecs the array
+    itself returns decoded values, so the statistics are in physical units there.
+    `count` is the number of valid (non-nodata) values the statistics are computed from.
+    """
+
+    minimum: float
+    maximum: float
+    mean: float
+    stddev: float
+    count: int
+    valid_percent: float
+
+
+def _is_store_href(href: object) -> TypeGuard[str]:
+    """Whether a STAC asset href is a path inside the store (not a URL)."""
+    return isinstance(href, str) and "://" not in href and bool(href.strip("/"))
+
+
+def stac_asset_array_paths(attrs: Mapping[Hashable, Any]) -> set[str]:
+    """Store paths (relative to the store root) referenced by the `stac_discovery` assets."""
+    stac = attrs.get("stac_discovery")
+    assets = stac.get("assets") if isinstance(stac, Mapping) else None
+    if not isinstance(assets, Mapping):
+        return set()
+    return {
+        asset["href"].strip("/")
+        for asset in assets.values()
+        if isinstance(asset, Mapping) and _is_store_href(asset.get("href"))
+    }
+
+
+def band_array_paths(
+    output_path: str,
+    array_paths: Iterable[str],
+    storage_options: dict[str, Any] | None = None,
+) -> set[str]:
+    """The `array_paths` that hold band data, i.e. get STAC statistics.
+
+    These are arrays in a `measurements` group (at any depth, e.g. S2 reflectance
+    or S1 `<subroot>/measurements/grd`) and the levels of a multiscale pyramid
+    (an array whose group's parent carries `multiscales`, e.g. `quality/atmosphere/r120m/aot`).
+    Small metadata arrays (angles, footprints, calibration tables, ...) are left out.
+    """
+    if storage_options is None:
+        storage_options = cast("dict[str, Any] | None", fs_utils.get_storage_options(output_path))
+    root = zarr.open_group(output_path, mode="r", storage_options=storage_options)
+
+    def is_pyramid(path: str) -> bool:
+        group = root.get(path) if path else root
+        return isinstance(group, zarr.Group) and "multiscales" in group.attrs
+
+    selected = set()
+    for path in array_paths:
+        level_path = path.rpartition("/")[0]
+        if "measurements" in level_path.split("/") or is_pyramid(level_path.rpartition("/")[0]):
+            selected.add(path)
+    return selected
+
+
+def _has_statistics_dtype(var: xr.DataArray) -> bool:
+    """Whether statistics can be computed for the values of `var` (real numbers, not bools)."""
+    return np.issubdtype(var.dtype, np.integer) or np.issubdtype(var.dtype, np.floating)
+
+
+def _lazy_statistics(var: xr.DataArray) -> dict[str, xr.DataArray]:
+    """Lazy reductions of the stored values of `var` for a `StacStatistics`.
+
+    `var` is opened without CF decoding. Its nodata value (see
+    `encoding_utils.find_fill_value`) and NaN are masked out: the masked values are
+    replaced by a neutral value of the array's own dtype (no float cast), and the mean
+    and stddev are derived from the sums and the number of valid values. Only the
+    squares are taken in float64, because they overflow the stored integer dtype.
+    """
+    valid = var.notnull()
+    fill_value = encoding_utils.find_fill_value(var)
+    if fill_value is not None and not np.isnan(fill_value):
+        valid &= var != fill_value
+    limits = np.iinfo(var.dtype) if np.issubdtype(var.dtype, np.integer) else np.finfo(var.dtype)
+    zeroed = var.where(valid, 0)
+    return {
+        "minimum": var.where(valid, limits.max).min(),
+        "maximum": var.where(valid, limits.min).max(),
+        "count": valid.sum(),
+        "sum": zeroed.sum(dtype="float64"),
+        "sum_of_squares": (zeroed.astype("float64") ** 2).sum(),
+    }
+
+
+def _statistics_object(values: Mapping[str, Any], size: int) -> StacStatistics:
+    """Statistics Object from computed reductions.
+
+    Without valid values only `count` and `valid_percent` are given; non-finite
+    values (e.g. infinities in float data) are left out.
+    """
+    statistics: StacStatistics = {}
+    count = int(values["count"])
+    if count:
+        mean = float(values["sum"]) / count
+        variance = max(float(values["sum_of_squares"]) / count - mean**2, 0.0)
+        candidates = {
+            "minimum": np.asarray(values["minimum"]).item(),
+            "maximum": np.asarray(values["maximum"]).item(),
+            "mean": mean,
+            "stddev": variance**0.5,
+        }
+        for key, value in candidates.items():
+            if np.isfinite(value):
+                statistics[key] = value
+    statistics["count"] = count
+    if size:
+        statistics["valid_percent"] = 100.0 * count / size
+    return statistics
+
+
+def compute_array_statistics(
+    output_path: str,
+    array_paths: Iterable[str],
+    storage_options: dict[str, Any] | None = None,
+) -> dict[str, StacStatistics]:
+    """Statistics of the numeric arrays at `array_paths` (relative to the store root).
+
+    Paths that are not arrays (e.g. groups) or hold non-numeric values are left out.
+    All arrays are reduced in one dask computation, so each chunk is read once.
+    """
+    from dask.base import compute
+
+    if storage_options is None:
+        storage_options = cast("dict[str, Any] | None", fs_utils.get_storage_options(output_path))
+
+    root = zarr.open_group(output_path, mode="r", storage_options=storage_options)
+    names_by_group: dict[str, list[str]] = {}
+    for path in sorted(set(array_paths)):
+        if isinstance(root.get(path), zarr.Array):
+            group, _, name = path.rpartition("/")
+            names_by_group.setdefault(group, []).append(name)
+
+    lazy: dict[str, dict[str, xr.DataArray]] = {}
+    sizes: dict[str, int] = {}
+    for group, names in names_by_group.items():
+        dataset = xr.open_dataset(
+            output_path,
+            engine="zarr",
+            group=group or None,
+            chunks={},
+            consolidated=False,
+            mask_and_scale=False,
+            decode_times=False,
+            decode_timedelta=False,
+            storage_options=storage_options,
+        )
+        for name in names:
+            var = dataset.variables.get(name)
+            if var is None or not _has_statistics_dtype(dataset[name]):
+                continue
+            path = f"{group}/{name}" if group else name
+            lazy[path] = _lazy_statistics(dataset[name])
+            sizes[path] = dataset[name].size
+
+    (computed,) = compute(lazy)
+    log.info("Computed array statistics", arrays=len(computed))
+    return {path: _statistics_object(values, sizes[path]) for path, values in computed.items()}
+
+
+def with_stac_asset_statistics(
+    attrs: Mapping[Hashable, Any], statistics: Mapping[str, StacStatistics]
+) -> dict[Hashable, Any]:
+    """Return a copy of `attrs` with `statistics` added to each `stac_discovery` asset it covers.
+
+    Each asset references a single array, so the statistics go on the asset itself
+    rather than into a one-element `bands` array (STAC 1.1 common metadata).
+    """
+    import copy
+
+    attrs = copy.deepcopy(dict(attrs))
+    stac = attrs.get("stac_discovery")
+    assets = stac.get("assets") if isinstance(stac, Mapping) else None
+    if not isinstance(assets, Mapping):
+        return attrs
+    for asset in assets.values():
+        if not isinstance(asset, dict) or not _is_store_href(asset.get("href")):
+            continue
+        path = asset["href"].strip("/")
+        if path in statistics:
+            asset["statistics"] = dict(statistics[path])
+    return attrs
 
 
 def explicit_fill_value(var: xr.DataArray) -> Any:
@@ -141,8 +1208,9 @@ def sanitize_array_attrs(
     """
     dropped = {"_eopf_attrs", "_FillValue", *geo_proj_cm.CONVENTION_KEYS}
     out = {k: v for k, v in attrs.items() if k not in dropped}
+
     if is_decoded_float:
-        for key in ("dtype", "fill_value", "valid_min", "valid_max"):
+        for key in ("dtype", "fill_value"):
             out.pop(key, None)
         if out.get("units") == "digital_counts":
             out["units"] = "1"
@@ -380,54 +1448,10 @@ def compute_overview_gcps(
     )
 
 
-def _as_bbox(value: object) -> tuple[float, float, float, float] | None:
-    """Return *value* as a 4-tuple of floats, or ``None`` if it is not one.
-
-    ``spatial:bbox`` is read from stored metadata, so its type is not known
-    statically; this verifies the shape at runtime rather than asserting it.
-    """
-    if not isinstance(value, (list, tuple)) or len(value) != 4:
-        return None
-    if not all(isinstance(v, (int, float)) for v in value):
-        return None
-    return (float(value[0]), float(value[1]), float(value[2]), float(value[3]))
-
-
-def _crs_from_attrs(attrs: dict[str, Any]) -> Any | None:
-    """Resolve a pyproj CRS from a group's ``proj:*`` attributes, else ``None``.
-
-    Tries ``proj:code``, then ``proj:wkt2``, then ``proj:projjson``. Malformed
-    values are logged and treated as unresolvable rather than raised, since the
-    attributes come from stored metadata.
-    """
-    from pyproj import CRS as PyprojCRS
-
-    code = attrs.get("proj:code")
-    if isinstance(code, str):
-        try:
-            return PyprojCRS.from_user_input(code)
-        except Exception as e:  # malformed stored metadata
-            log.warning("Unresolvable proj:code; skipping group bbox", code=code, error=str(e))
-            return None
-    wkt2 = attrs.get("proj:wkt2")
-    if isinstance(wkt2, str):
-        try:
-            return PyprojCRS.from_wkt(wkt2)
-        except Exception as e:
-            log.warning("Unresolvable proj:wkt2; skipping group bbox", error=str(e))
-            return None
-    projjson = attrs.get("proj:projjson")
-    if isinstance(projjson, dict):
-        try:
-            return PyprojCRS.from_json_dict(projjson)
-        except Exception as e:
-            log.warning("Unresolvable proj:projjson; skipping group bbox", error=str(e))
-            return None
-    return None
-
-
-def write_store_root_geo_metadata(
-    output_path: str, storage_options: dict[str, Any] | None = None
+def write_store_geo_metadata(
+    output_path: str,
+    input_root_attrs: dict[str, dict[str, Any]] | None = None,
+    storage_options: dict[str, Any] | None = None,
 ) -> None:
     """Write the minispec store-root metadata on the root group.
 
@@ -452,45 +1476,82 @@ def write_store_root_geo_metadata(
 
     root = zarr.open_group(output_path, mode="r+", storage_options=storage_options)
 
-    bboxes_4326: list[tuple[float, float, float, float]] = []
+    bboxes_4326: list[Bbox] = []
+
+    def _collect_bbox_4326(group: zarr.Group, attrs: Mapping[str, Any], corners: Bbox) -> None:
+        """Append the group's bbox in EPSG:4326, or log why it is skipped."""
+        if not _has_proj_crs(attrs):
+            log.warning(
+                "Group has spatial:bbox but no proj:* CRS; skipping it for the store-root footprint",
+                group=group.path,
+            )
+            return
+        try:
+            crs = _crs_from_attrs(attrs)
+        except CRSError as e:  # malformed stored metadata
+            log.warning(
+                "Unresolvable proj:* CRS; skipping group bbox", group=group.path, error=str(e)
+            )
+            return
+        if crs.to_epsg() == 4326:
+            bboxes_4326.append(corners)
+            return
+        try:
+            transformer = Transformer.from_crs(crs, "EPSG:4326", always_xy=True)
+            # transform_bounds densifies the edges, which corner-wise
+            # transformation misses (projected edges curve in lon/lat).
+            bboxes_4326.append(transformer.transform_bounds(*corners, densify_pts=21))
+        except Exception as e:  # never abort the write for one group
+            log.warning(
+                "Failed to reproject group bbox; skipping it", group=group.path, error=str(e)
+            )
 
     def _walk(group: zarr.Group) -> None:
         attrs = dict(group.attrs)
-        corners = _as_bbox(attrs.get("spatial:bbox"))
-        if corners is not None:
-            crs = _crs_from_attrs(attrs)
-            if crs is None:
-                if any(k in attrs for k in ("proj:code", "proj:wkt2", "proj:projjson")):
-                    # warning already logged by _crs_from_attrs
-                    pass
-                else:
-                    log.warning(
-                        "Group has spatial:bbox but no proj:* CRS; skipping it "
-                        "for the store-root footprint",
-                        group=group.path,
-                    )
-            elif crs.to_epsg() == 4326:
-                bboxes_4326.append(corners)
-            else:
-                try:
-                    transformer = Transformer.from_crs(crs, "EPSG:4326", always_xy=True)
-                    # transform_bounds densifies the edges, which corner-wise
-                    # transformation misses (projected edges curve in lon/lat).
-                    bboxes_4326.append(transformer.transform_bounds(*corners, densify_pts=21))
-                except Exception as e:  # never abort the write for one group
-                    log.warning(
-                        "Failed to reproject group bbox; skipping it",
-                        group=group.path,
-                        error=str(e),
-                    )
+        bbox = attrs.get("spatial:bbox")
+        if _is_bbox(bbox):
+            _collect_bbox_4326(group, attrs, _as_bbox(bbox))
         for child in group.groups():
             _walk(child[1])
 
     for _, child_group in root.groups():
         _walk(child_group)
 
+    if input_root_attrs and not bboxes_4326:
+        log.warning(
+            "deriving bounding box for minimal spatial geozarr spec from stac metadata geometry -> more stable than bbox attribute"
+        )
+        try:
+            stac_attrs = input_root_attrs.get("stac_discovery")
+
+            if stac_attrs is None or not isinstance(stac_attrs, dict):
+                log.warning("No usable stac_discovery block found; skipping store-root metadata")
+            elif "geometry" not in stac_attrs:
+                log.warning(
+                    "stac_discovery present but no geometry found; skipping store-root metadata"
+                )
+            else:
+
+                def _positions(c: Any) -> Any:
+                    # flatten nested GeoJSON coordinates down to [x, y] positions
+                    if isinstance(c[0], (int, float)):
+                        yield c
+                    else:
+                        for sub in c:
+                            yield from _positions(sub)
+
+                pts = list(_positions(stac_attrs["geometry"]["coordinates"]))
+                xs = [p[0] for p in pts]
+                ys = [p[1] for p in pts]
+                bboxes_4326.append((min(xs), min(ys), max(xs), max(ys)))
+        except KeyError:
+            log.warning("No stac_discovery block found at all; skipping store-root metadata")
+            return
+
     if not bboxes_4326:
-        log.warning("No usable child-group spatial:bbox found; skipping store-root metadata")
+        log.warning(
+            "No spatial:bbox found anywhere in the store; skipping store-root spatial metadata"
+        )
         return
 
     if any(b[0] > b[2] for b in bboxes_4326):
@@ -506,6 +1567,7 @@ def write_store_root_geo_metadata(
         xmax = max(b[2] for b in bboxes_4326)
     ymin = min(b[1] for b in bboxes_4326)
     ymax = max(b[3] for b in bboxes_4326)
+
     root_attrs: dict[str, Any] = {
         "zarr_conventions": [dict(spatial_cm.CMO), dict(geo_proj_cm.CMO)],
         "spatial:bbox": [xmin, ymin, xmax, ymax],
@@ -515,9 +1577,9 @@ def write_store_root_geo_metadata(
     log.info("Wrote store-root spatial metadata", bbox=[xmin, ymin, xmax, ymax])
 
 
-def write_store_root_stac_metadata(
+def write_store_stac_metadata(
     output_path: str,
-    root_attrs: dict[str, dict[str, Any]],
+    input_root_attrs: dict[str, dict[str, Any]],
     storage_options: dict[str, Any] | None = None,
     overwrite_root_attrs: bool = False,
 ) -> None:
@@ -535,11 +1597,85 @@ def write_store_root_stac_metadata(
     # prevent the overwriting of attributes in the root node if they are present in the stac metadata.. this is a failsafe for future changes of cpm if the y include zarr metadata
     if not overwrite_root_attrs:
         original_attrs = set(dict(root.attrs).keys())
-        new_attrs = set(root_attrs.keys())
+        new_attrs = set(input_root_attrs.keys())
         for int_attr in original_attrs.intersection(new_attrs):
-            root_attrs.pop(int_attr)
+            input_root_attrs.pop(int_attr)
 
-    root.attrs.update(root_attrs)
+    root.attrs.update(input_root_attrs)
     log.info(
-        "Updated root metadata attributes for STAC ingestion", root_attrs=list(root_attrs.keys())
+        "Updated root metadata attributes for STAC ingestion",
+        root_attrs=list(input_root_attrs.keys()),
     )
+
+    # use the merged root attrs, since `stac_discovery` may have been popped from `input_root_attrs` above
+    write_store_geozarr_version_metadata(
+        output_path, input_root_attrs=dict(root.attrs), storage_options=storage_options
+    )
+
+
+def write_store_geozarr_version_metadata(
+    output_path: str,
+    input_root_attrs: Mapping[str, Any],
+    storage_options: dict[str, Any] | None = None,
+) -> None:
+    """Adds the current git tag to the processing history of stac_discovery."""
+    import copy
+
+    from eopf_geozarr.conversion import fs_utils
+
+    def git_version() -> str | None:
+        from pathlib import Path
+
+        try:
+            import pygit2
+        except ImportError:
+            return None
+
+        try:
+            repo_path = pygit2.discover_repository(str(Path(__file__).resolve().parent))
+            if repo_path is None:
+                return None
+            repo = pygit2.Repository(repo_path)
+            return repo.describe(
+                describe_strategy=pygit2.enums.DescribeStrategy.TAGS,
+                show_commit_oid_as_fallback=True,
+                always_use_long_format=True,
+                dirty_suffix="-dirty",
+            )
+        except (LookupError, pygit2.GitError):
+            return None
+
+    if storage_options is None:
+        storage_options = cast("dict[str, Any] | None", fs_utils.get_storage_options(output_path))
+
+    root = zarr.open_group(output_path, mode="r+", storage_options=storage_options)
+
+    stac = input_root_attrs.get("stac_discovery")
+    if stac is None:
+        log.info(
+            "Could not find `stac_discovery` in passed down attributes, not applying geozarr verisoning."
+        )
+        return
+
+    def package_version() -> str | None:
+        from importlib.metadata import PackageNotFoundError, version
+
+        try:
+            return version("eopf-geozarr")
+        except PackageNotFoundError:
+            return None
+
+    # fall back to the installed package version if there is no git history (e.g. installed from a wheel)
+    eopf_geozarr_version = git_version() or package_version()
+    if not eopf_geozarr_version:
+        raise ValueError(
+            "Could not derive EOPF_GEOZARR version from git version history or the installed package."
+        )
+
+    stac = copy.deepcopy(stac)
+    software = stac.setdefault("properties", {}).setdefault("processing:software", {})
+    software["EOPF_GEOZARR"] = eopf_geozarr_version
+
+    root.attrs["stac_discovery"] = stac
+
+    return

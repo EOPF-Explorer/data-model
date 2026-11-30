@@ -15,6 +15,7 @@ from __future__ import annotations
 import pathlib
 import subprocess
 import sys
+from typing import Any, cast
 
 import numpy as np
 import pytest
@@ -30,6 +31,7 @@ from eopf.store.writer_registry import EOWriterRegistry
 from eopf_geozarr.cpm.writer import ENGINE_NAME, GeoZarrWriter, get_cli_command
 
 from .conftest import create_zarrv2_group_from_json, s2_example_json_paths
+from .test_generic_rechunker import build_synthetic_tree, read_array
 from .test_olci_integration import build_synthetic_olci
 
 
@@ -65,6 +67,62 @@ def test_write_s2_end_to_end(tmp_path: pathlib.Path) -> None:
     assert "multiscales" in reflectance.attrs
     # Store-root summary footprint written by the S2 pipeline.
     assert "spatial:bbox" in root.attrs
+
+
+def _write_s2(tmp_path: pathlib.Path, **options: Any) -> zarr.Group:
+    source = create_zarrv2_group_from_json(s2_example_json_paths[0], tmp_path / "source")
+    dtree = xr.open_datatree(source, engine="zarr", chunks={}, mask_and_scale=False)
+    target = tmp_path / "output.zarr"
+    GeoZarrWriter().write(dtree, target, **options)
+    return zarr.open_group(str(target), mode="r")
+
+
+def _codec_names(array: zarr.Array) -> list[str]:
+    names = []
+    for codec in array.metadata.codecs:  # type: ignore[union-attr]
+        names.append(type(codec).__name__)
+        names.extend(type(inner).__name__ for inner in getattr(codec, "codecs", ()))
+    return names
+
+
+def _reflectance_asset(root: zarr.Group) -> dict[str, Any]:
+    stac = cast("dict[str, Any]", root.attrs["stac_discovery"])
+    return cast("dict[str, Any]", stac["assets"]["reflectance"])
+
+
+def test_write_s2_default_writes_esa_layout(tmp_path: pathlib.Path) -> None:
+    """By default, packed reflectance keeps the ESA layout: uint16 with CF and STAC scale fields."""
+    root = _write_s2(tmp_path)
+    b04 = root["measurements/reflectance/r10m/b04"]
+    assert isinstance(b04, zarr.Array)
+    assert b04.dtype == np.uint16
+    assert "ScaleOffset" not in _codec_names(b04)
+    assert b04.attrs["scale_factor"] == pytest.approx(0.0001)
+    assert b04.attrs["add_offset"] == pytest.approx(-0.1)
+    asset = _reflectance_asset(root)
+    assert asset["gsd"] == 10
+
+
+def test_write_s2_scale_offset_codec(tmp_path: pathlib.Path) -> None:
+    """`scale_offset_codec=True` stores the packing in Zarr codecs, without CF or STAC scale fields."""
+    root = _write_s2(tmp_path, scale_offset_codec=True)
+    b04 = root["measurements/reflectance/r10m/b04"]
+    assert isinstance(b04, zarr.Array)
+    assert b04.dtype == np.float32
+    assert {"ScaleOffset", "CastValue"} <= set(_codec_names(b04))
+    assert "scale_factor" not in b04.attrs
+    asset = _reflectance_asset(root)
+    assert "raster:scale" not in asset
+
+
+def test_write_s2_keep_scale_offset_is_deprecated(tmp_path: pathlib.Path) -> None:
+    """`keep_scale_offset` still works for one release; `False` selects the codecs."""
+    with pytest.warns(DeprecationWarning, match="scale_offset_codec"):
+        root = _write_s2(tmp_path, keep_scale_offset=False)
+    b04 = root["measurements/reflectance/r10m/b04"]
+    assert isinstance(b04, zarr.Array)
+    assert b04.dtype == np.float32
+    assert {"ScaleOffset", "CastValue"} <= set(_codec_names(b04))
 
 
 def test_write_olci_end_to_end(tmp_path: pathlib.Path) -> None:
@@ -106,7 +164,10 @@ def test_write_olci_forced_pipeline(tmp_path: pathlib.Path) -> None:
 
 def test_write_rejects_both_s2_and_olci_forced(tmp_path: pathlib.Path) -> None:
     """s2_optimized=True and s3_olci_optimized=True together is a usage error."""
-    with pytest.raises(ValueError, match="cannot both be True"):
+    with pytest.raises(
+        ValueError,
+        match="Only one of s2_optimized, s3_olci_optimized and generic_rechunker",
+    ):
         GeoZarrWriter().write(
             xr.DataTree(),
             tmp_path / "out.zarr",
@@ -121,6 +182,7 @@ def test_resolve_forced_pipeline_olci_suppressed_without_s2_structure() -> None:
     tree.attrs = {"stac_discovery": {"properties": {"product:type": "S03OLCEFR"}}}
     resolved = GeoZarrWriter._resolve_forced_pipeline(
         tree,
+        generic_rechunker=None,
         s2_optimized=None,
         s3_olci_optimized=False,
     )
@@ -146,6 +208,7 @@ def test_resolve_forced_pipeline_olci_suppressed_with_s2_structure() -> None:
     )
     resolved = GeoZarrWriter._resolve_forced_pipeline(
         tree,
+        generic_rechunker=None,
         s2_optimized=None,
         s3_olci_optimized=False,
     )
@@ -218,6 +281,114 @@ def test_write_accepts_compute_true(tmp_path: pathlib.Path) -> None:
 def test_write_rejects_compute_false(tmp_path: pathlib.Path) -> None:
     with pytest.raises(NotImplementedError, match="compute"):
         GeoZarrWriter().write(xr.DataTree(), tmp_path / "out.zarr", compute=False)
+
+
+def _tree_with_product_type(product_type: str) -> xr.DataTree:
+    tree = xr.DataTree()
+    tree.attrs = {"stac_discovery": {"properties": {"product:type": product_type}}}
+    return tree
+
+
+@pytest.mark.parametrize(
+    ("product_type", "expected"),
+    [
+        ("S02MSIL2A", "s2-optimized"),
+        ("S03OLCEFR", "s3-olci-optimized"),
+        ("S01SIWSLC", "generic-rechunker"),
+    ],
+)
+def test_resolve_forced_pipeline_generic_rechunker(product_type: str, expected: str) -> None:
+    """generic_rechunker=True keeps S2 and OLCI on their optimized pipelines."""
+    resolved = GeoZarrWriter._resolve_forced_pipeline(
+        _tree_with_product_type(product_type),
+        generic_rechunker=True,
+        s2_optimized=None,
+        s3_olci_optimized=None,
+    )
+    assert resolved == expected
+
+
+@pytest.mark.parametrize(
+    ("generic_rechunker", "s2_optimized", "s3_olci_optimized"),
+    [(True, True, None), (True, None, True), (True, True, True)],
+)
+def test_resolve_forced_pipeline_rejects_generic_rechunker_with_other_forced(
+    generic_rechunker: bool | None, s2_optimized: bool | None, s3_olci_optimized: bool | None
+) -> None:
+    with pytest.raises(ValueError, match="Only one of"):
+        GeoZarrWriter._resolve_forced_pipeline(
+            xr.DataTree(),
+            generic_rechunker=generic_rechunker,
+            s2_optimized=s2_optimized,
+            s3_olci_optimized=s3_olci_optimized,
+        )
+
+
+@pytest.mark.parametrize(
+    ("s2_optimized", "s3_olci_optimized"),
+    [(False, None), (None, False), (False, False)],
+)
+def test_resolve_forced_pipeline_rejects_generic_rechunker_with_disabled_optimized(
+    s2_optimized: bool | None, s3_olci_optimized: bool | None
+) -> None:
+    """An explicit False would be silently ignored, since generic_rechunker still routes S2/OLCI."""
+    with pytest.raises(ValueError, match="generic_rechunker=True cannot be combined"):
+        GeoZarrWriter._resolve_forced_pipeline(
+            _tree_with_product_type("S02MSIL2A"),
+            generic_rechunker=True,
+            s2_optimized=s2_optimized,
+            s3_olci_optimized=s3_olci_optimized,
+        )
+
+
+def test_write_generic_rechunker_end_to_end(tmp_path: pathlib.Path) -> None:
+    """generic_rechunker=True converts every data group without the 'groups' option."""
+    target = tmp_path / "out.zarr"
+
+    write_datatree(
+        build_synthetic_tree(),
+        target,
+        engine=ENGINE_NAME,
+        generic_rechunker=True,
+        spatial_chunk=128,
+    )
+
+    assert read_array(target, "measurements/amplitude").chunks == (128, 128)
+    assert "incidence_angle" in zarr.open_group(str(target), mode="r")["conditions/geometry"]
+
+
+def test_write_generic_rechunker_default_spatial_chunk(tmp_path: pathlib.Path) -> None:
+    """Without spatial_chunk, the generic_rechunker pipeline chunks at 1024."""
+    tree = xr.DataTree()
+    tree["measurements"] = xr.Dataset({"var": (("y", "x"), np.zeros((1500, 20), "float32"))})
+    target = tmp_path / "out.zarr"
+
+    GeoZarrWriter().write(tree, target, generic_rechunker=True)
+
+    assert read_array(target, "measurements/var").chunks == (1024, 20)
+
+
+def test_write_generic_rechunker_mode_w_replaces_target(tmp_path: pathlib.Path) -> None:
+    target = tmp_path / "out.zarr"
+    target.mkdir()
+    stale = target / "previous-product-content"
+    stale.touch()
+
+    GeoZarrWriter().write(build_synthetic_tree(), target, generic_rechunker=True, mode="w")
+
+    assert not stale.exists()
+    assert "amplitude" in zarr.open_group(str(target), mode="r")["measurements"]
+
+
+def test_write_generic_rechunker_mode_w_dash_keeps_target(tmp_path: pathlib.Path) -> None:
+    target = tmp_path / "out.zarr"
+    target.mkdir()
+    existing = target / "previous-product-content"
+    existing.touch()
+
+    with pytest.raises(EOStoreProductAlreadyExistsError):
+        GeoZarrWriter().write(build_synthetic_tree(), target, generic_rechunker=True, mode="w-")
+    assert existing.exists()
 
 
 def test_write_rejects_zarr_format_2(tmp_path: pathlib.Path) -> None:

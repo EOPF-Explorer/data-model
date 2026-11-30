@@ -1,62 +1,67 @@
+---
+title: Architecture
+description: Architecture of eopf-geozarr — the GeoZarr driver for EOPF CPM and the standalone converter, the product routing, the Sentinel-1, Sentinel-2 and Sentinel-3 pipelines and the package layout.
+---
+
 # Architecture
 
-This document describes the architecture and design principles of the EOPF GeoZarr library.
+eopf-geozarr has two entry points, the GeoZarr driver for EOPF CPM and the
+standalone `eopf-geozarr` CLI. Both select one of three conversion pipelines
+and write a GeoZarr store that follows the [GeoZarr mini spec](geozarr-minispec.md).
+The CPM driver can also send other products to a generic rechunker, which
+writes no multiscales.
 
-## Overview
+## Design principles
 
-The EOPF GeoZarr library is designed to convert EOPF (Earth Observation Processing Framework) datasets to GeoZarr format while maintaining scientific accuracy and optimizing performance.
+- **Native projections**: the source CRS is kept; nothing is reprojected to
+  Web Mercator.
+- **Source data kept**: the native resolutions and the source packing are
+  kept; only overviews are computed.
+- **Cloud-native output**: Zarr v3 with chunking, optional sharding and
+  consolidated metadata, on local or S3-compatible storage.
+- **Standards**: the GeoZarr conventions (`multiscales`, `geo-proj`,
+  `spatial`) and CF metadata for older readers.
 
-This implementation follows our [GeoZarr Mini Spec](geozarr-minispec.md), which defines the specific subset of the GeoZarr specification that this library implements, including implementation-specific details for chunking, CF compliance, and multiscale dataset organization.
-
-## Design Principles
-
-### 1. Scientific Integrity First
-
-- **Native CRS Preservation**: Maintains original coordinate reference systems to avoid reprojection artifacts
-- **Data Accuracy**: Preserves original data values without unnecessary transformations
-- **Metadata Fidelity**: Ensures all scientific metadata is properly transferred and enhanced
-
-### 2. Performance Optimization
-
-- **Aligned Chunking**: Optimizes chunk sizes to prevent partial chunks and improve I/O performance
-- **Lazy Loading**: Uses xarray and Dask for memory-efficient processing
-- **Parallel Processing**: Supports distributed computing for large datasets
-
-### 3. Cloud-Native Design
-
-- **Storage Agnostic**: Works with local filesystems, S3, and other cloud storage
-- **Scalable**: Designed for processing large Earth observation datasets
-- **Robust**: Includes retry logic and error handling for network operations
-
-## System Architecture
+## System overview
 
 ```mermaid
-graph TB
-    A[EOPF DataTree Input] --> B[Conversion Engine]
-    B --> C[GeoZarr Output]
-    
-    B --> D[Metadata Processing]
-    B --> E[Spatial Processing]
-    B --> F[Storage Management]
-    
-    D --> D1[CF Conventions]
-    D --> D2[Grid Mapping]
-    D --> D3[Multiscales]
-    
-    E --> E1[Chunking Strategy]
-    E --> E2[Overview Generation]
-    E --> E3[CRS Handling]
-    
-    F --> F1[Local Storage]
-    F --> F2[S3 Storage]
-    F --> F3[Validation]
+graph LR
+    SAFE[Native product<br/>e.g. SAFE] --> CPM[EOPF CPM reader]
+    CPM --> DRV["GeoZarr driver<br/>engine=&quot;geozarr&quot;"]
+    ZARR[EOPF Zarr product] --> CLI[eopf-geozarr CLI]
+    DRV --> ROUTE{Product routing}
+    CLI --> ROUTE
+    ROUTE -->|S02MSIL1C / S02MSIL2A| S2[Sentinel-2 pipeline]
+    ROUTE -->|S03OLCEFR / S03OLCERR| S3[Sentinel-3 OLCI pipeline]
+    ROUTE -->|other, e.g. Sentinel-1 GRD| GEN[Generic pipeline]
+    ROUTE -->|other, with generic_rechunker<br/>CPM driver only| RECH[Generic rechunker]
+    S2 --> OUT[(GeoZarr store)]
+    S3 --> OUT
+    GEN --> OUT
+    RECH --> OUT
+    TIF[S1Tiling OTB COGs] --> S1[Sentinel-1 RTC ingestion] --> OUT
 ```
+
+## Package layout
+
+| Module | Role |
+|---|---|
+| `cpm/` | GeoZarr driver for EOPF CPM: `writer.py` (`GeoZarrWriter`, engine `geozarr`, `eopf convert-geozarr`) and `routing.py` (product routing, no CPM dependency). |
+| `cli.py` | Standalone `eopf-geozarr` command line. |
+| `s2_optimization/` | Sentinel-2 pipeline: native levels, overviews, encoding, band injection. |
+| `s3_olci_optimization/` | Sentinel-3 OLCI pipeline: swath or regular grid, overviews. |
+| `generic_optimization/` | Generic rechunker (`generic_converter.py`), CPM driver only: rechunks and optionally shards every data group, without multiscales. |
+| `conversion/` | Generic pipeline (`geozarr.py`), Sentinel-1 GRD RTC ingestion (`s1_ingest.py`), Sentinel-1 reprojection, source opening, storage and metadata utilities. |
+| `stac/` | STAC item builders (Sentinel-1 GRD RTC). |
+| `data_api/` | pydantic-zarr models of the EOPF products and of GeoZarr, and the mini spec validator (`data_api/geozarr/validation.py`). |
+| `pyz/` | pydantic-zarr helpers used by the models. |
+| `codecs/` | Helpers for the Zarr `scale_offset` codec. |
 
 ## Core Components
 
-### 1. Conversion Engine (`conversion/geozarr.py`)
+### 1. Generic pipeline (`conversion/geozarr.py`)
 
-The main conversion engine orchestrates the transformation process:
+The generic pipeline converts the listed groups:
 
 ```python
 # test: skip
@@ -199,6 +204,128 @@ output.zarr/
 │   └── r60m/                 # 60m resolution group
 └── .zmetadata                # Consolidated metadata
 ```
+
+## STAC Integration and Zarr URL Resolution
+
+### Every Zarr Group Path Can Be Opened by a Client
+
+Zarr is a **key/value store protocol**, not a file format. For clients, this means that **any Zarr group path is itself a valid store entry point**. A URL like:
+
+```
+s3://bucket/S2A_MSIL2A_20251008T100041.zarr/measurements/reflectance
+```
+
+is not a path that needs to be split or reverse-parsed to find some "real" store root. It *is* the store. The Zarr spec defines the existence of a node by whether `{path}/zarr.json` resolves to valid metadata. Clients like xarray, zarr-python, GDAL, and OpenLayers should therefore **open the asset href directly as a Zarr store**, without needing to know anything about the hierarchy above it.
+
+```python
+import xarray as xr
+
+# Open the asset href directly — no splitting or parsing needed
+asset_href = "s3://bucket/S2A_MSIL2A_20251008T100041.zarr/measurements/reflectance"
+dt = xr.open_datatree(asset_href, engine="zarr")
+r10m = dt["r10m"].to_dataset()
+```
+
+This is the fundamental principle: **the STAC asset href is the URL to open, and it works as a complete, self-contained Zarr store**.
+
+### Asset Hrefs Point to the Multiscales Root
+
+For multiscale data, the STAC asset href points to the **group that carries the `multiscales` metadata** (the multiscales root), not to one of its resolution levels. For Sentinel-2 L2A, this is `measurements/reflectance`, and the levels (`r10m`, `r20m`, `r60m`, `r120m`, `r360m`, `r720m`) are its children.
+
+This lets clients that support multiscales discover all available levels from the asset href, and select the level that fits the current view. Clients do not need a separate `group` option to find the multiscales below the asset href (see [openlayers/openlayers#17378](https://github.com/openlayers/openlayers/pull/17378)).
+
+### Consolidated Metadata Enables Standalone Group Access
+
+A Zarr group becomes fully self-contained for clients when it carries [consolidated metadata](https://zarr.readthedocs.io/en/main/user-guide/consolidated_metadata.html). Consolidated metadata embeds the metadata of all descendant nodes inside the group's own `zarr.json` (Zarr v3) or `.zmetadata` (Zarr v2). A client can thus discover the entire sub-hierarchy in a single request, with no traversal and no requests to parent groups.
+
+All EOPF-produced Zarr groups pointed to by STAC assets **MUST** have consolidated metadata. The multiscales root carries it, so the metadata of all its resolution levels is available in one request. The resolution-level groups (e.g. `r10m`) do not carry their own consolidated metadata, which is one more reason not to use them as asset hrefs.
+
+This is indicated in the STAC asset using the [Zarr STAC Extension](https://github.com/stac-extensions/zarr) field `zarr:consolidated: true`.
+
+```json
+"assets": {
+  "reflectance": {
+    "href": "s3://bucket/S2A_MSIL2A_20251008T100041.zarr/measurements/reflectance",
+    "type": "application/vnd.zarr; version=3",
+    "zarr:consolidated": true,
+    "zarr:node_type": "group",
+    "zarr:zarr_format": 3
+  }
+}
+```
+
+The [GeoZarr mini spec](geozarr-minispec.md#consolidated-metadata) defines the role of consolidated metadata, the full list of groups that carry it, and its status in the Zarr V3 specification.
+
+### Role of the `rel: store` Link
+
+The [STAC Zarr Best Practices](https://github.com/radiantearth/stac-best-practices/blob/main/best-practices-zarr.md#store-link-relationship) define a `"store"` relationship for exactly this purpose. All EOPF-produced STAC Items and Collections **MUST** include this link:
+
+```json
+"links": [
+  {
+    "rel": "store",
+    "href": "s3://bucket/S2A_MSIL2A_20251008T100041.zarr",
+    "type": "application/vnd.zarr; version=3",
+    "title": "Zarr Store Root"
+  }
+]
+```
+
+Its purpose is **navigation and discovery**, not URL parsing:
+
+- It lets clients traverse or inspect the **full Zarr hierarchy** above the asset group (siblings, parent groups, global attributes).
+- It provides a single stable reference to the underlying storage location, useful for tools that need to know where the data lives (e.g., to construct pre-signed URLs, or list all groups in a store).
+- It allows a client to verify that all assets in the STAC object belong to the same store.
+
+!!! note
+    Opening the `rel: store` href directly is equivalent to opening the top-level Zarr root. This is useful to explore the complete dataset structure, but it is **not required** to use any individual asset.
+
+### URL Naming Constraint
+
+Group names, array names, and any intermediate path segments **MUST NOT** end with `.zarr`. The `.zarr` suffix SHOULD appear at most once in a full URL — only at the store root level — as a human-readable convention. This avoids confusion when reading URLs, even though no client should rely on this suffix for parsing.
+
+```
+✅  s3://bucket/S2A_MSIL2A_20251008T100041.zarr/measurements/reflectance
+❌  s3://bucket/S2A_MSIL2A_20251008T100041.zarr/measurements.zarr/reflectance
+```
+
+### EOPF Product URL Anatomy
+
+For a Sentinel-2 L2A EOPF product, the store and asset relationship looks like this:
+
+```
+rel: store  →  s3://bucket/S2A_MSIL2A_20251008T100041.zarr   (top-level root, consolidated)
+                │
+                └── measurements/
+                    └── reflectance/    ← asset href: multiscales root, consolidated
+                        ├── r10m/       ← resolution level (listed in the multiscales layout)
+                        │   ├── b02     ← array: asset_href + "/r10m/" + band_name
+                        │   ├── b03
+                        │   └── b04
+                        ├── r20m/
+                        ├── r60m/
+                        ├── r120m/      ← overview levels
+                        ├── r360m/
+                        └── r720m/
+```
+
+A client reads the `multiscales` layout from the asset href, selects a level, and joins the level and band name to the asset href to get the full Zarr array URL:
+
+```python
+import zarr
+
+asset_href = "s3://bucket/S2A_MSIL2A_20251008T100041.zarr/measurements/reflectance"
+reflectance = zarr.open_group(asset_href, mode="r")
+red_band = reflectance["r10m/b04"]  # same as asset_href + "/r10m/b04"
+```
+
+### Related Specifications
+
+- **[Zarr v3 specification](https://zarr-specs.readthedocs.io/en/latest/v3/core/index.html)** — defines the abstract store interface, hierarchy paths, and `zarr.json` metadata documents
+- **[STAC Zarr Best Practices](https://github.com/radiantearth/stac-best-practices/blob/main/best-practices-zarr.md)** — defines the `rel: store` link, asset media types, band representation patterns, and consolidated metadata guidance
+- **[Zarr STAC Extension](https://github.com/stac-extensions/zarr)** — adds `zarr:node_type`, `zarr:zarr_format`, and `zarr:consolidated` fields to STAC assets
+
+---
 
 ## Metadata Architecture
 
@@ -362,14 +489,30 @@ s3_options = {
 
 ### 3. Metadata Consolidation
 
-Zarr metadata consolidation for improved performance:
+Zarr metadata consolidation for improved performance. After all groups are
+written, `eopf_geozarr.conversion.utils.updated_root_consolidation` consolidates
+the stores from the leaves up, so every consolidated view is complete:
 
 ```python
-def consolidate_metadata(output_path: str, **storage_kwargs) -> None:
-    """Consolidate Zarr metadata for faster access."""
-    store = get_zarr_store(output_path, **storage_kwargs)
-    zarr.consolidate_metadata(store)
+# test: skip
+def updated_root_consolidation(
+    dt_input: xr.DataTree,
+    output_path: str,
+    datasets: Mapping[str, object],
+    additional_consolidate_paths: list[str] | None = None,
+) -> None
 ```
+
+1. Each `measurements` group is consolidated.
+2. Each group in `additional_consolidate_paths` is consolidated (the
+   multiscale pyramid groups, e.g. `/measurements/reflectance`).
+3. The store-root (or Sentinel-1 subroot) GeoZarr and STAC metadata is written
+   from `dt_input.attrs`, and the root (or each subroot) is consolidated last.
+   Every `stac_discovery` asset of a band array (in a `measurements` group or a
+   multiscale pyramid level; small metadata arrays are skipped) gets a STAC
+   [Statistics Object](https://github.com/radiantearth/stac-spec/blob/master/commons/common-metadata.md#statistics-object)
+   (`statistics`), computed from the written values as stored (before a CF
+   scale/offset is applied, nodata excluded).
 
 ## Error Handling and Validation
 
@@ -396,14 +539,14 @@ def consolidate_metadata(output_path: str, **storage_kwargs) -> None:
 
 ## Extensibility
 
-### 1. Plugin Architecture
+### 1. EOPF CPM integration
 
-The library is designed to support extensions:
+The GeoZarr driver plugs into EOPF CPM through two documented extension points:
 
-- Custom storage backends
-- Additional metadata formats
-- Custom processing algorithms
-- Validation plugins
+- the writer registry (`EOWriterRegistry`), under the engine name `geozarr`
+- the `eopf.cli` entry-point group, which adds `eopf convert-geozarr`
+
+A new product type needs a routing rule in `cpm/routing.py` and a pipeline.
 
 ### 2. Configuration System
 
@@ -438,7 +581,7 @@ The library uses an efficient testing approach with **lightweight JSON-based Zar
 - **No Remote Dependencies**: Eliminates need for network access during testing
 - **Lightweight Fixtures**: JSON files define Zarr group structure using `pydantic-zarr`
 
-Test fixtures are created from JSON schemas stored in `tests/test_data_api/{s1_examples,s2_examples}/` directories, making the test suite both comprehensive and efficient.
+Test fixtures are created from JSON schemas in `tests/_test_data/` (for example `s2_examples/` for Zarr v2 and `v3_s2_examples/` for Zarr v3 Sentinel-2 products). Golden snapshots of the converted output live in `tests/_test_data/optimized_geozarr_examples/`; regenerate them with `REGENERATE_SNAPSHOTS=1 pytest -k snapshot`.
 
 ### 4. Validation Tests
 
@@ -446,5 +589,3 @@ Test fixtures are created from JSON schemas stored in `tests/test_data_api/{s1_e
 - Metadata accuracy verification
 - Data integrity checks
 - Performance regression testing
-
-This architecture ensures the EOPF GeoZarr library is robust, performant, and maintainable while meeting the specific needs of Earth observation data processing.

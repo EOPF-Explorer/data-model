@@ -17,6 +17,10 @@ updates:
       include: "scope"
     cooldown:
       default-days: 7
+    ignore:
+      # Coarsen reductions reject skipna= (pydata/xarray#11686).
+      - dependency-name: "xarray"
+        versions: ["2026.9.0"]
     groups:
       uv-minor-patch:
         update-types:
@@ -24,6 +28,13 @@ updates:
           - "patch"
         patterns:
           - "*"
+      # Whatever the group above leaves out: major bumps and requirement
+      # widenings such as the zarr upper bound.
+      uv-major:
+        patterns:
+          - "*"
+      # No security-updates group: while a grouped security PR is open,
+      # Dependabot defers every later advisory instead of opening a PR.
 
   # Enable version updates for GitHub Actions
   - package-ecosystem: "github-actions"
