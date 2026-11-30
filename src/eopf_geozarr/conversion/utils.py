@@ -324,6 +324,23 @@ def create_result_datatree(output_path: str) -> xr.DataTree:
     )
 
 
+def slc_root_assets_are_faulty(assets: object, subroots: set[str] | None) -> bool:
+    """CPM 3.0.0 writes root `stac_discovery/assets` for a single burst only -> incorrent.
+
+    Faulty = at least one burst subroot is not referenced by any root asset. Missing/non-dict assets count as faulty (keeps the previous purge-and-refill behaviour as I would rather purge and reconstrct correctly than keep incorrect data).
+    """
+    if not subroots:
+        return False
+    if not isinstance(assets, Mapping):
+        return True
+    referenced = {
+        asset["href"].strip("/").split("/", 1)[0]
+        for asset in assets.values()
+        if isinstance(asset, Mapping) and _is_store_href(asset.get("href"))
+    }
+    return not {s.strip("/") for s in subroots} <= referenced
+
+
 def updated_root_consolidation(
     dt_input: xr.DataTree,
     output_path: str,
@@ -376,10 +393,17 @@ def updated_root_consolidation(
 
     # SLC is wrong on stac_discovery/assets in root so its dropped and refilled entirely
     if product_type == SType.SLC:
-        log.warning(
-            "SLC products carry faulty stac_discovery/assets in CPM 3.0.0 (only a single burst) so they need to be purged"
-        )
-        dt_input.attrs.setdefault("stac_discovery", {})["assets"] = {}
+        if slc_root_assets_are_faulty(
+            dt_input.attrs.get("stac_discovery", {}).get("assets"), subroot_groups
+        ):
+            log.warning(
+                "SLC products carry faulty stac_discovery/assets in CPM 3.0.0 (only a single burst) so they need to be purged"
+            )
+            dt_input.attrs.setdefault("stac_discovery", {})["assets"] = {}
+        else:
+            log.warning(
+                "This SLC product was classified as correct, which indicates no more faulty stac_discovery/assets are present. This is unlikely with the current version, so please check the corrctness of the data output./"
+            )
 
     # define which groups are scanned for adding the `stac_discovery`/`assets`, similar structure as the `additional_consolidate_paths`
     # Not attribute controllable from function level but hard-coded to /measurements + additional_consolidate_paths (which includes added mutliscales needed to be exposed on STAC)
