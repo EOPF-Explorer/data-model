@@ -205,13 +205,20 @@ def test_stype_from_datatree_without_product_type_or_name() -> None:
 # --- extend_stac_discovery_metadata: when nothing is added -----------------------------
 
 
-def test_unknown_product_type_leaves_assets_unchanged_and_warns() -> None:
+def test_unknown_product_type_falls_back_to_variable_group_keys_and_warns() -> None:
+    """An undetected type (e.g. a non-CPM `product:type`) must not silently drop assets.
+
+    The generic `<variable>_<group>` key is used, so the arrays still get assets (and
+    with them STAC statistics); the warning makes the fallback visible.
+    """
     attrs = stac_attrs({})
     with capture_logs() as logs:
         result = extend_stac_discovery_metadata({"/measurements": dataset("a")}, attrs, None)
 
     assert result is attrs
-    assert attrs["stac_discovery"]["assets"] == {}
+    assert attrs["stac_discovery"]["assets"] == {
+        "a_measurements": {"href": "/measurements/a", "title": "a_measurements"},
+    }
     assert [entry["log_level"] for entry in logs] == ["warning"]
 
 
@@ -282,14 +289,16 @@ def test_url_hrefs_do_not_count_as_existing() -> None:
 # --- extend_stac_discovery_metadata: asset keys per product type -----------------------
 
 
-@pytest.mark.parametrize("product_type", [SType.L2A, SType.L1C])
-def test_s2_keys_carry_the_resolution(product_type: SType) -> None:
+@pytest.mark.parametrize("product_type", [SType.L2A, SType.L1C, None])
+def test_s2_keys_carry_the_resolution(product_type: SType | None) -> None:
+    """`None` covers S2 with a non-CPM `product:type` (e.g. `S2MSI2A`): same keys as L1C/L2A."""
     attrs = stac_attrs({})
     datasets = {
         "/measurements/reflectance/r10m": dataset("b02"),
         "/measurements/reflectance/r120m": dataset("b02", "b08"),
     }
-    extend_stac_discovery_metadata(datasets, attrs, product_type)
+    with capture_logs():
+        extend_stac_discovery_metadata(datasets, attrs, product_type)
 
     assert attrs["stac_discovery"]["assets"] == {
         "b02_r10m": {"href": "/measurements/reflectance/r10m/b02", "title": "b02_r10m"},

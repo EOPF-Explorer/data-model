@@ -402,7 +402,9 @@ def updated_root_consolidation(
             dt_input.attrs.setdefault("stac_discovery", {})["assets"] = {}
         else:
             log.warning(
-                "This SLC product was classified as correct, which indicates no more faulty stac_discovery/assets are present. This is unlikely with the current version, so please check the corrctness of the data output./"
+                log.info(
+                    "SLC root stac_discovery/assets reference all bursts, so no purge is triggered."
+                )
             )
 
     # define which groups are scanned for adding the `stac_discovery`/`assets`, similar structure as the `additional_consolidate_paths`
@@ -1090,9 +1092,8 @@ def extend_stac_discovery_metadata(
     """
     if product_type is None:
         log.warning(
-            "`product_type` is not determined, will fall back to base method of assigning asset_keys."
+            "`product_type` is not determined, will fall back to base method of assigning asset_keys by <variable>_<group>."
         )
-        return dt_attributes
 
     if product_type in {
         SType.LFR,
@@ -1139,8 +1140,16 @@ def extend_stac_discovery_metadata(
                 # skip if its spatial_ref, root, or already included
                 if var_name == "spatial_ref" or href.strip("/") in existing_hrefs:
                     continue
+
+                # catch uncaught SType -> provides warning earlier but wont break non-multiscale inclusion
+                if product_type is None:
+                    group = group_path.rsplit("/", 1)[
+                        -1
+                    ]  # one group above the variable is selected as the asset key
+                    asset_key = f"{var_name}_{group}"
+
                 # S2 specific catch
-                if product_type == SType.L2A or product_type == SType.L1C:
+                elif product_type == SType.L2A or product_type == SType.L1C:
                     resolution = group_path.rsplit("/", 1)[-1]  # "r120m"
                     asset_key = f"{var_name}_{resolution}"
 
