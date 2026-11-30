@@ -21,6 +21,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   recognizes the proj convention only under the name `"proj:"`, while the proj
   v0.1 spec names it `"proj"`, so `ds.rio.crs` is `None` for this output.
 
+## 0.13.2 (2026-11-30)
+
+## What's Changed
+* deps(deps): bump soupsieve from 2.9.2 to 4.0 in the uv-security group across 1 directory by @dependabot[bot] in https://github.com/EOPF-Explorer/data-model/pull/358
+* fix(deps): raise tornado floor to 6.6.1 by @lhoupert in https://github.com/EOPF-Explorer/data-model/pull/369
+* ci: stop grouping Dependabot security updates and audit main weekly by @lhoupert in https://github.com/EOPF-Explorer/data-model/pull/371
+* fix(deps): raise setuptools floor to 84.1.0 by @lhoupert in https://github.com/EOPF-Explorer/data-model/pull/377
+* ci(deps): bump the actions group with 2 updates by @dependabot[bot] in https://github.com/EOPF-Explorer/data-model/pull/375
+* refactor(data-api): remove the CF standard-name check and its import-time download by @lhoupert in https://github.com/EOPF-Explorer/data-model/pull/285
+* fix: keep the fill value for products with non-zero nodata by @shollendEODC in https://github.com/EOPF-Explorer/data-model/pull/363
+* fix: do not shard arrays that fit in one chunk by @shollendEODC in https://github.com/EOPF-Explorer/data-model/pull/370
+* fix(deps): restrict pydantic-zarr version to <0.12 due to API changes by @emmanuelmathot in https://github.com/EOPF-Explorer/data-model/pull/379
+
+
+**Full Changelog**: https://github.com/EOPF-Explorer/data-model/compare/v0.13.1...v0.13.2
+
 ## 0.13.1 (2026-11-10)
 
 ## What's Changed
