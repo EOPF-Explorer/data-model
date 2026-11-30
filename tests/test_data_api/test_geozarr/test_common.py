@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import importlib
+import socket
+import sys
+
 import numpy as np
 import pytest
 from pydantic_zarr.core import tuplify_json
@@ -8,14 +12,7 @@ from pydantic_zarr.v2 import GroupSpec as GroupSpec_V2
 from pydantic_zarr.v3 import AnyGroupSpec as AnyGroupSpec_V3
 from pydantic_zarr.v3 import GroupSpec as GroupSpec_V3
 
-from eopf_geozarr.data_api.geozarr.common import (
-    CF_STANDARD_NAME_URL,
-    DataArrayLike,
-    GroupLike,
-    ProjAttrs,
-    check_standard_name,
-    get_cf_standard_names,
-)
+from eopf_geozarr.data_api.geozarr.common import DataArrayLike, GroupLike, ProjAttrs
 from eopf_geozarr.data_api.geozarr.multiscales.zcm import (
     Multiscales as ZCMMultiscales,
 )
@@ -45,32 +42,34 @@ def test_grouplike(obj: AnyGroupSpec_V3 | AnyGroupSpec_V2) -> None:
     assert isinstance(obj, GroupLike)
 
 
-def test_get_cf_standard_names() -> None:
-    """
-    Test the get_cf_standard_names function to ensure it retrieves the CF standard names correctly.
-    """
-    standard_names = get_cf_standard_names(CF_STANDARD_NAME_URL)
-    assert isinstance(standard_names, tuple)
-    assert len(standard_names) > 0
-    assert all(isinstance(name, str) for name in standard_names)
+class NetworkUsedError(BaseException):
+    """A BaseException, so an `except OSError` fallback in the package cannot hide the call."""
 
 
-@pytest.mark.parametrize(
-    "name", ["air_temperature", "sea_surface_temperature", "precipitation_flux"]
-)
-def test_check_standard_name_valid(name: str) -> None:
+def test_import_makes_no_network_call(monkeypatch: pytest.MonkeyPatch) -> None:
     """
-    Test the check_standard_name function with valid standard names.
-    """
-    assert check_standard_name(name) == name
+    Importing the package must not touch the network (#265).
 
+    The package is already imported here, so re-import it from scratch with the network
+    stubbed out. monkeypatch puts the original modules back afterwards, so later tests
+    keep the same classes.
+    """
 
-def test_check_standard_name_invalid() -> None:
-    """
-    Test the check_standard_name function with an invalid standard name.
-    """
-    with pytest.raises(ValueError, match=r"Invalid standard name.*not found in the list"):
-        check_standard_name("invalid_standard_name")
+    def deny(*args: object, **kwargs: object) -> None:
+        raise NetworkUsedError(args)
+
+    def ours() -> list[str]:
+        return [name for name in sys.modules if name.partition(".")[0] == "eopf_geozarr"]
+
+    for name in ours():
+        monkeypatch.delitem(sys.modules, name)
+    monkeypatch.setattr(socket, "getaddrinfo", deny)
+    monkeypatch.setattr(socket.socket, "connect", deny)
+    try:
+        importlib.import_module("eopf_geozarr")
+    finally:
+        for name in ours():
+            del sys.modules[name]
 
 
 def test_multiscales_round_trip() -> None:
