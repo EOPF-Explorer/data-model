@@ -13,10 +13,6 @@
     ],
     "stac_discovery": {
       "assets": {
-        "azimuth_time_gcp": {
-          "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/conditions/gcp/azimuth_time_gcp",
-          "title": "azimuth_time_gcp"
-        },
         "beta_nought": {
           "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/quality/calibration/beta_nought",
           "title": "beta_nought"
@@ -40,10 +36,6 @@
         "elevation_angle": {
           "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/conditions/antenna_pattern/elevation_angle",
           "title": "elevation_angle"
-        },
-        "elevation_angle_gcp": {
-          "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/conditions/gcp/elevation_angle",
-          "title": "elevation_angle_gcp"
         },
         "fine_dce_azimuth_start_time": {
           "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/conditions/doppler_centroid/fine_dce_azimuth_start_time",
@@ -89,17 +81,9 @@
           "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/conditions/coordinate_conversion/grsr_coefficients",
           "title": "grsr_coefficients"
         },
-        "height": {
-          "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/conditions/gcp/height",
-          "title": "height"
-        },
         "incidence_angle": {
           "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/conditions/antenna_pattern/incidence_angle",
           "title": "incidence_angle"
-        },
-        "incidence_angle_gcp": {
-          "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/conditions/gcp/incidence_angle",
-          "title": "incidence_angle_gcp"
         },
         "last_azimuth_line": {
           "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/quality/noise_azimuth/last_azimuth_line",
@@ -108,14 +92,6 @@
         "last_range_sample": {
           "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/quality/noise_azimuth/last_range_sample",
           "title": "last_range_sample"
-        },
-        "latitude": {
-          "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/conditions/gcp/latitude",
-          "title": "latitude"
-        },
-        "longitude": {
-          "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/conditions/gcp/longitude",
-          "title": "longitude"
         },
         "noise_azimuth_lut": {
           "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/quality/noise_azimuth/noise_azimuth_lut",
@@ -153,10 +129,6 @@
           "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/conditions/antenna_pattern/roll",
           "title": "roll"
         },
-        "roll_attitude": {
-          "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/conditions/attitude/roll",
-          "title": "roll_attitude"
-        },
         "sigma_nought": {
           "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/quality/calibration/sigma_nought",
           "title": "sigma_nought"
@@ -168,14 +140,6 @@
         "slant_range_time_ap": {
           "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/conditions/antenna_pattern/slant_range_time_ap",
           "title": "slant_range_time_ap"
-        },
-        "slant_range_time_coordinate_conversion": {
-          "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/conditions/coordinate_conversion/slant_range_time",
-          "title": "slant_range_time_coordinate_conversion"
-        },
-        "slant_range_time_gcp": {
-          "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/conditions/gcp/slant_range_time_gcp",
-          "title": "slant_range_time_gcp"
         },
         "srgr_coefficients": {
           "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/conditions/coordinate_conversion/srgr_coefficients",
@@ -272,7 +236,7 @@
         "processing:software": {
           "COMMON_PFSD": "3.0.0",
           "EOPF_CPM": "3.0.0",
-          "EOPF_GEOZARR": "v0.13.1-8-g7c5dc4a-dirty",
+          "EOPF_GEOZARR": "v0.13.1-12-gf00eedd-dirty",
           "EOPF_MAPPING": "1.0.0",
           "EOPF_MODEL": "1.0.0",
           "SPECIFIC_PFSD": "4.1.0",
@@ -3670,10 +3634,6 @@
         ],
         "stac_discovery": {
           "assets": {
-            "azimuth_time_gcp": {
-              "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/conditions/gcp/azimuth_time_gcp",
-              "title": "azimuth_time_gcp"
-            },
             "beta_nought": {
               "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/quality/calibration/beta_nought",
               "title": "beta_nought"
@@ -3697,10 +3657,6 @@
             "elevation_angle": {
               "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/conditions/antenna_pattern/elevation_angle",
               "title": "elevation_angle"
-            },
-            "elevation_angle_gcp": {
-              "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/conditions/gcp/elevation_angle",
-              "title": "elevation_angle_gcp"
             },
             "fine_dce_azimuth_start_time": {
               "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/conditions/doppler_centroid/fine_dce_azimuth_start_time",
@@ -3746,17 +3702,9 @@
               "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/conditions/coordinate_conversion/grsr_coefficients",
               "title": "grsr_coefficients"
             },
-            "height": {
-              "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/conditions/gcp/height",
-              "title": "height"
-            },
             "incidence_angle": {
               "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/conditions/antenna_pattern/incidence_angle",
               "title": "incidence_angle"
-            },
-            "incidence_angle_gcp": {
-              "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/conditions/gcp/incidence_angle",
-              "title": "incidence_angle_gcp"
             },
             "last_azimuth_line": {
               "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/quality/noise_azimuth/last_azimuth_line",
@@ -3765,14 +3713,6 @@
             "last_range_sample": {
               "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/quality/noise_azimuth/last_range_sample",
               "title": "last_range_sample"
-            },
-            "latitude": {
-              "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/conditions/gcp/latitude",
-              "title": "latitude"
-            },
-            "longitude": {
-              "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/conditions/gcp/longitude",
-              "title": "longitude"
             },
             "noise_azimuth_lut": {
               "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/quality/noise_azimuth/noise_azimuth_lut",
@@ -3810,10 +3750,6 @@
               "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/conditions/antenna_pattern/roll",
               "title": "roll"
             },
-            "roll_attitude": {
-              "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/conditions/attitude/roll",
-              "title": "roll_attitude"
-            },
             "sigma_nought": {
               "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/quality/calibration/sigma_nought",
               "title": "sigma_nought"
@@ -3825,14 +3761,6 @@
             "slant_range_time_ap": {
               "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/conditions/antenna_pattern/slant_range_time_ap",
               "title": "slant_range_time_ap"
-            },
-            "slant_range_time_coordinate_conversion": {
-              "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/conditions/coordinate_conversion/slant_range_time",
-              "title": "slant_range_time_coordinate_conversion"
-            },
-            "slant_range_time_gcp": {
-              "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/conditions/gcp/slant_range_time_gcp",
-              "title": "slant_range_time_gcp"
             },
             "srgr_coefficients": {
               "href": "/S01SIWGRD_20260613T201359_0011_A371_E0E9_082F9B/conditions/coordinate_conversion/srgr_coefficients",
@@ -3929,7 +3857,7 @@
             "processing:facility": "S1A-PS",
             "processing:lineage": "systematic",
             "processing:software": {
-              "EOPF_GEOZARR": "v0.13.1-8-g7c5dc4a-dirty",
+              "EOPF_GEOZARR": "v0.13.1-12-gf00eedd-dirty",
               "Sentinel-1 IPF": "004.03"
             },
             "processing:version": "1.0.0",

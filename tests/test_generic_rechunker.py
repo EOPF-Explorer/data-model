@@ -122,19 +122,33 @@ def stac_assets(output_path: pathlib.Path, group: str = "") -> dict[str, dict[st
 
 
 def assert_one_asset_per_data_array(output_path: pathlib.Path, subroots: Iterable[str]) -> None:
-    """Every written data array has exactly one root asset; each subroot has those inside it.
+    """Every written measurement array has exactly one asset; no asset points to nothing.
 
+    The converter adds assets only for arrays in a `measurements` group. Assets the
+    source product already carries (e.g. `conditions/*`, `quality/*`) pass through,
+    so they are allowed, but each must reference a written data array and none may
+    repeat. The same holds in each subroot, restricted to arrays inside it.
     Coordinates get no asset. Hrefs are relative to the store root, also in the subroots.
     """
     result = xr.open_datatree(str(output_path), engine="zarr", chunks={})
-    data_arrays = sorted(
+    data_arrays = {
         f"{path.rstrip('/')}/{name}" for path in result.groups for name in result[path].data_vars
-    )
-    root_hrefs = sorted(asset["href"] for asset in stac_assets(output_path).values())
-    assert root_hrefs == data_arrays
+    }
+    measurement_arrays = {href for href in data_arrays if "/measurements" in href}
+
+    def check(hrefs: list[str], arrays: set[str], where: str) -> None:
+        duplicates = sorted({href for href in hrefs if hrefs.count(href) > 1})
+        assert duplicates == [], f"{where}: duplicate asset hrefs"
+        assert sorted(set(hrefs) - arrays) == [], f"{where}: assets without a written array"
+        missing = sorted(href for href in measurement_arrays & arrays if href not in hrefs)
+        assert missing == [], f"{where}: measurement arrays without an asset"
+
+    root_hrefs = [asset["href"] for asset in stac_assets(output_path).values()]
+    check(root_hrefs, data_arrays, "root")
     for subroot in subroots:
-        sub_hrefs = sorted(asset["href"] for asset in stac_assets(output_path, subroot).values())
-        assert sub_hrefs == [href for href in data_arrays if href.startswith(f"/{subroot}/")]
+        sub_arrays = {href for href in data_arrays if href.startswith(f"/{subroot}/")}
+        sub_hrefs = [asset["href"] for asset in stac_assets(output_path, subroot).values()]
+        check(sub_hrefs, sub_arrays, f"/{subroot}")
 
 
 def convert(
@@ -420,12 +434,14 @@ def build_two_burst_tree() -> xr.DataTree:
     return tree
 
 
-def test_two_burst_product_gets_one_asset_per_array_with_fixed_keys(
+def test_two_burst_product_gets_one_asset_per_measurement_array_with_fixed_keys(
     tmp_path: pathlib.Path,
 ) -> None:
-    """End to end: the written root and subroot metadata carry an asset for every data array.
+    """End to end: the written root and subroot metadata carry an asset for every measurement array.
 
-    Keys follow `<var>_<group>[_<swath>_<burst>]`; only measurement assets get statistics.
+    Assets are added only for arrays in a `measurements` group, so the `conditions/gcp`
+    arrays (which the source carries no asset for) get none. Keys follow
+    `<var>_<group>[_<swath>_<burst>]`; the measurement assets get statistics.
     """
     tree = build_two_burst_tree()
 
@@ -433,14 +449,7 @@ def test_two_burst_product_gets_one_asset_per_array_with_fixed_keys(
 
     assets = stac_assets(output_path)
     # the stale CPM root asset `slc` (pointing at the last burst only) is dropped for SLC
-    assert set(assets) == {
-        "slc_IW1_258175",
-        "slc_IW3_258176",
-        "latitude_IW1_258175",
-        "latitude_IW3_258176",
-        "azimuth_time_gcp_IW1_258175",
-        "azimuth_time_gcp_IW3_258176",
-    }
+    assert set(assets) == {"slc_IW1_258175", "slc_IW3_258176"}
     assert {key for key, asset in assets.items() if "statistics" in asset} == {
         "slc_IW1_258175",
         "slc_IW3_258176",
@@ -499,8 +508,6 @@ def test_s1_example_snapshot(source_path: pathlib.Path, tmp_path: pathlib.Path) 
 
     _, output_path = convert(tree, tmp_path, spatial_chunk=1024)
 
-    assert_one_asset_per_data_array(output_path, tree.children)
-
     observed_json = GroupSpec.from_zarr(
         zarr.open_group(str(output_path), use_consolidated=False)
     ).model_dump(mode="json")
@@ -508,6 +515,8 @@ def test_s1_example_snapshot(source_path: pathlib.Path, tmp_path: pathlib.Path) 
     if os.environ.get("REGENERATE_SNAPSHOTS"):
         snapshot_path.parent.mkdir(parents=True, exist_ok=True)
         snapshot_path.write_text(json.dumps(observed_json, indent=2, sort_keys=True) + "\n")
+
+    assert_one_asset_per_data_array(output_path, tree.children)
 
     observed = GroupSpec(**tuplify_json(observed_json)).to_flat()
     expected = GroupSpec(**tuplify_json(json.loads(snapshot_path.read_text()))).to_flat()

@@ -339,7 +339,7 @@ def updated_root_consolidation(
         1.) Create consolidated 'measurement' groups for S1, S2 (in reflectance), and S3
         2.) Consolidate any additional groups which are added (this is reserved for multiscale groups)
         3.) Fill in `stac_discovery/assets` of any product:
-                - S1 fill in and replace missing/incorrect entries
+                - S1 fill in `subroot`/measurments (in root) and /measurements (in subroots) and ignore stac_assets anywhere else
                 - S2 fill in multiscale assets and ingested missing ones
             Write metadata for subroots (first) and roots, and consolidate subroots OR root.
             Every `stac_discovery` asset of a band array (measurements and multiscale levels,
@@ -381,6 +381,8 @@ def updated_root_consolidation(
         )
         dt_input.attrs.setdefault("stac_discovery", {})["assets"] = {}
 
+    # define which groups are scanned for adding the `stac_discovery`/`assets`, similar structure as the `additional_consolidate_paths`
+    # Not attribute controllable from function level but hard-coded to /measurements + additional_consolidate_paths (which includes added mutliscales needed to be exposed on STAC)
     stac_asset_paths = (
         additional_consolidate_paths
         if additional_consolidate_paths is not None
