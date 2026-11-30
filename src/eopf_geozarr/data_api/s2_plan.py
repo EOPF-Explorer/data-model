@@ -122,7 +122,8 @@ class WritePolicy(BaseModel):
     #: whole dimension when it is shorter).
     spatial_chunk: Annotated[int, Field(gt=0)] = 1024
     #: Whether each data array is one shard of `spatial_chunk` chunks, or a
-    #: plain grid of `spatial_chunk` chunks.
+    #: plain grid of `spatial_chunk` chunks. An array that fits in one chunk
+    #: is never sharded, as in the converter.
     enable_sharding: bool = True
     #: The blosc-zstd compression level of the data arrays.
     compression_level: Annotated[int, Field(ge=0, le=9)] = 3
@@ -273,11 +274,14 @@ def _band_array(
     filters: tuple[ScaleOffsetCodecObject, CastValueCodecObject] | tuple[()] = (),
 ) -> DataArray:
     """
-    One data array document, chunked and compressed by `policy`: one shard
-    of inner chunks, or a plain chunk grid, with the blosc-zstd compressor
-    after the array -> array `filters`.
+    One data array document, chunked and compressed by `policy`, with the
+    blosc-zstd compressor after the array -> array `filters`: one shard of
+    inner chunks, or a plain chunk grid. An array that fits in one inner
+    chunk is never sharded: the shard would hold that one chunk and cost a
+    reader an index request for nothing.
     """
     shard, inner = _shard_and_inner(shape, policy.spatial_chunk)
+    sharded = policy.enable_sharding and shard != inner
     compressor: BloscCodecObject = {
         "name": "blosc",
         "configuration": {
@@ -294,11 +298,11 @@ def _band_array(
         shape=shape,
         data_type=data_type,
         fill_value=fill_value,
-        chunk_grid=_regular_grid(shard if policy.enable_sharding else inner),
+        chunk_grid=_regular_grid(shard if sharded else inner),
         codecs=(*filters, _BYTES_LITTLE, compressor),
         dimension_names=dimension_names,
     )
-    if not policy.enable_sharding:
+    if not sharded:
         return array
     # each chunk of the grid becomes a shard of `inner` chunks: the pipeline
     # moves inside the shard, and the index is little-endian bytes plus crc32c,
