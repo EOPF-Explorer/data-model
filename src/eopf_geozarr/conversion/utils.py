@@ -381,10 +381,19 @@ def updated_root_consolidation(
         )
         dt_input.attrs.setdefault("stac_discovery", {})["assets"] = {}
 
+    stac_asset_paths = (
+        additional_consolidate_paths
+        if additional_consolidate_paths is not None
+        else ["/measurements"]
+    )
+
     # apply generic addition of missing stac assets to root zarr.json
     # -> fill in multiscales/injected bands for S2 and missing/incomplete ones for S1
     extend_stac_discovery_metadata(
-        datasets=datasets, dt_attributes=dt_input.attrs, product_type=product_type
+        datasets=datasets,
+        dt_attributes=dt_input.attrs,
+        product_type=product_type,
+        stac_asset_paths=stac_asset_paths,
     )
 
     # apply generic addition of missing stac assets to sub-root zarr.json
@@ -394,10 +403,12 @@ def updated_root_consolidation(
             # by filtering as a prefix and start with, we guard against possible `x/subroot/array` cases, which possibly arrive with OCN
             prefix = f"{subroot.rstrip('/')}/"
             subroot_datasets = {k: v for k, v in datasets.items() if k.startswith(prefix)}
+            subroot_stac_asset_paths = [f"{prefix}measurements"]
             extend_stac_discovery_metadata(
                 datasets=subroot_datasets,
                 dt_attributes=dt_input[subroot].attrs,
                 product_type=product_type,
+                stac_asset_paths=subroot_stac_asset_paths,
             )
 
     # STAC statistics of the band assets (measurements and multiscale levels). Asset hrefs
@@ -1041,6 +1052,7 @@ def extend_stac_discovery_metadata(
     datasets: Mapping[str, object],
     dt_attributes: dict[Hashable, Any],
     product_type: SType | None,
+    stac_asset_paths: list[str] | None = None,
 ) -> dict[Hashable, Any]:
     """Add a `stac_discovery` asset for every written array that no asset references yet.
 
@@ -1055,8 +1067,6 @@ def extend_stac_discovery_metadata(
             "`product_type` is not determined, will fall back to base method of assigning asset_keys."
         )
         return dt_attributes
-
-    print("product_type", product_type)
 
     if product_type in {
         SType.LFR,
@@ -1087,41 +1097,47 @@ def extend_stac_discovery_metadata(
     for group_path, ds in sorted(datasets.items(), key=lambda item: item[0]):
         if ds is None:
             continue
-        # catch object != dataset for typing
-        if not isinstance(ds, xr.Dataset):
-            log.warning("Found non-dataset object in datasets!", dataset=ds)
-            continue
-        for var_name in ds.data_vars:
-            href = f"{group_path}/{var_name}"
-
-            # skip if its spatial_ref, root, or already included
-            if var_name == "spatial_ref" or href.strip("/") in existing_hrefs:
+        add_stac_assets = (
+            any(stac_asset_path in group_path for stac_asset_path in stac_asset_paths)
+            if stac_asset_paths
+            else True
+        )
+        if add_stac_assets:
+            # catch object != dataset for typing
+            if not isinstance(ds, xr.Dataset):
+                log.warning("Found non-dataset object in datasets!", dataset=ds)
                 continue
-            # S2 specific catch
-            if product_type == SType.L2A or product_type == SType.L1C:
-                resolution = group_path.rsplit("/", 1)[-1]  # "r120m"
-                asset_key = f"{var_name}_{resolution}"
+            for var_name in ds.data_vars:
+                href = f"{group_path}/{var_name}"
 
-            # GRD specific catch
-            elif product_type == SType.GRD or product_type == SType.OCN:
-                asset_key = str(var_name)
+                # skip if its spatial_ref, root, or already included
+                if var_name == "spatial_ref" or href.strip("/") in existing_hrefs:
+                    continue
+                # S2 specific catch
+                if product_type == SType.L2A or product_type == SType.L1C:
+                    resolution = group_path.rsplit("/", 1)[-1]  # "r120m"
+                    asset_key = f"{var_name}_{resolution}"
 
-            # SLC specific parsing
-            elif product_type == SType.SLC:
-                # get and assign burst_id -> asset_key
-                # href = '/S01SIWSLC_20260731T234807_0014_C050_C079_0116E8_IW1_258173/conditions/antenna_pattern/swath'
-                # burst_id = 'IW1_258173'
-                burst_id = "_".join(href.split("/")[1].split("_")[-2:])
-                asset_key = f"{var_name}_{burst_id}"
+                # GRD specific catch
+                elif product_type == SType.GRD or product_type == SType.OCN:
+                    asset_key = str(var_name)
 
-            # catch-all for non-None `product_types` as all other ones are set. Remove once all products are added`covered and switch to generic assigning method
-            else:
-                # not reached, but kept in place as sepcific tests catch that behaviour and a changing `SType` behaviour might make it relevant
-                raise ValueError(
-                    "until now only `L2A`, `L1C`, `GRD`, `OCN`, and `SLC` are supported."
-                )
+                # SLC specific parsing
+                elif product_type == SType.SLC:
+                    # get and assign burst_id -> asset_key
+                    # href = '/S01SIWSLC_20260731T234807_0014_C050_C079_0116E8_IW1_258173/conditions/antenna_pattern/swath'
+                    # burst_id = 'IW1_258173'
+                    burst_id = "_".join(href.split("/")[1].split("_")[-2:])
+                    asset_key = f"{var_name}_{burst_id}"
 
-            candidates[href] = asset_key
+                # catch-all for non-None `product_types` as all other ones are set. Remove once all products are added`covered and switch to generic assigning method
+                else:
+                    # not reached, but kept in place as sepcific tests catch that behaviour and a changing `SType` behaviour might make it relevant
+                    raise ValueError(
+                        "until now only `L2A`, `L1C`, `GRD`, `OCN`, and `SLC` are supported."
+                    )
+
+                candidates[href] = asset_key
 
     # resolve duplicate keys only once all are known, so the keys do not depend on the group order
     for href, asset_key in sorted(_resolve_asset_keys(candidates, set(stac_attrs)).items()):
