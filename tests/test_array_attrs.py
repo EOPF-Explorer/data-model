@@ -190,8 +190,12 @@ def test_flag_meanings_are_one_string(snapshot: dict) -> None:
 
 
 def test_no_dtype_attribute(snapshot: dict) -> None:
+    """No array repeats its data type as an attribute, except a boolean one:
+    xarray reads it there as the data type to write."""
     offenders = [
-        path for path, node in _walk(snapshot) if "dtype" in (node.get("attributes") or {})
+        path
+        for path, node in _walk(snapshot)
+        if "dtype" in (node.get("attributes") or {}) and node.get("data_type") != "bool"
     ]
     assert not offenders, f"`dtype` attribute at: {offenders}"
 
@@ -238,6 +242,7 @@ def test_short_name_names_its_level(snapshot: dict) -> None:
         ),
         ({"flag_meanings": "a b"}, "uint8", {"flag_meanings": "a b"}),
         ({"dtype": "<u2", "units": "1"}, "uint16", {"units": "1"}),
+        ({"dtype": "<b1"}, "bool", {"dtype": "<b1"}),
         ({"valid_min": 0, "valid_max": 65535}, "uint8", {"valid_min": 0}),
         ({"valid_min": 0, "valid_max": 65535}, "uint16", {"valid_min": 0, "valid_max": 65535}),
         ({"valid_min": -1}, "uint16", {}),
@@ -248,6 +253,7 @@ def test_short_name_names_its_level(snapshot: dict) -> None:
         "flag-list-joined",
         "flag-string-kept",
         "dtype-dropped",
+        "dtype-kept-on-bool",
         "valid-max-outside-uint8",
         "valid-range-inside-uint16",
         "valid-min-below-unsigned",

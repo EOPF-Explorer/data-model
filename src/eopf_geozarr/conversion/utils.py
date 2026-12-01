@@ -1515,13 +1515,16 @@ def normalize_cf_array_attrs(
 
     - A ``flag_meanings`` list is joined into the one blank-separated string
       CF defines.
-    - The ``dtype`` attribute, which repeats the array's data type, is removed.
+    - The ``dtype`` attribute, which repeats the array's data type, is removed,
+      except on a boolean *dtype*: there xarray reads it as the data type to
+      write, and without it stores the array as int8.
     - ``valid_min`` / ``valid_max`` outside the range of an integer *dtype*
       (``valid_max: 65535`` on a ``uint8`` array, say) are removed: they
       cannot describe the stored values.
     """
     out = dict(attrs)
-    out.pop("dtype", None)
+    if dtype is None or np.dtype(dtype) != np.bool_:
+        out.pop("dtype", None)
     meanings = out.get("flag_meanings")
     if isinstance(meanings, (list, tuple)):
         out["flag_meanings"] = " ".join(str(meaning) for meaning in meanings)
