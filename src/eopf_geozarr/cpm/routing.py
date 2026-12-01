@@ -27,20 +27,20 @@ PipelineName = Literal["s2-optimized", "s3-olci-optimized", "generic", "generic-
 #: pipeline expects.
 S2_PRODUCT_TYPE_PREFIXES = ("S02MSIL1C", "S02MSIL2A")
 
-#: CPM product types routed to the Sentinel-3 OLCI optimized pipeline.
-#: Deliberately only the L1 EFR/ERR radiance products: the L2 products
-#: (LRR, LFR, ...) do not have the flat oa01..oa21 radiance layout the
-#: optimized pipeline expects.
-S3_OLCI_PRODUCT_TYPE_PREFIXES = ("S03OLCEFR", "S03OLCERR")
+#: CPM product types routed to the Sentinel-3 OLCI optimized pipeline: the
+#: L1 EFR/ERR radiance products and the L2 LFR/LRR land products. All four
+#: keep their bands on the multiscales generated in  in ``measurements`` on the native swath grid; the
+#: bands averaged per product are in ``olci_band_mapping.OLCI_BANDS_BY_PRODUCT``.
+S3_OLCI_PRODUCT_TYPE_PREFIXES = ("S03OLCEFR", "S03OLCERR", "S03OLCLFR", "S03OLCLRR")
 
 #: Native Sentinel-2 resolution groups expected under measurements/reflectance.
 _S2_NATIVE_RESOLUTIONS = frozenset({"r10m", "r20m", "r60m"})
 
-#: First OLCI radiance band, used as a cheap structural marker for the
-#: fallback detector. Matches ``OLCI_BANDS[0]`` in
-#: ``s3_olci_optimization.olci_band_mapping``, duplicated here (rather than
+#: One band per OLCI product family (L1 radiance, L2 land), used as a cheap
+#: structural marker for the fallback detector. Matches ``OLCI_MARKER_BANDS``
+#: in ``s3_olci_optimization.olci_band_mapping``, duplicated here (rather than
 #: imported) to keep this module import-light and independently testable.
-_OLCI_FIRST_BAND = "oa01_radiance"
+_OLCI_MARKER_BANDS = ("oa01_radiance", "gifapar")
 
 
 def product_type_of(dtree: xr.DataTree) -> str | None:
@@ -101,15 +101,16 @@ def looks_like_sentinel2(dtree: xr.DataTree) -> bool:
 
 def looks_like_sentinel3_olci(dtree: xr.DataTree) -> bool:
     """
-    Report whether a DataTree looks like a Sentinel-3 OLCI L1 EFR/ERR product.
+    Report whether a DataTree looks like a Sentinel-3 OLCI L1 EFR/ERR or L2 LFR/LRR product.
 
     The declared CPM product type wins when present; otherwise the tree is
-    inspected for the native flat ``measurements/oa01_radiance`` band, the
-    same structural marker :func:`eopf_geozarr.s3_olci_optimization.olci_converter.is_sentinel3_olci_dataset`
+    inspected for a native flat marker band (``measurements/oa01_radiance``
+    for L1, ``measurements/gifapar`` for L2), the same structural markers
+    :func:`eopf_geozarr.s3_olci_optimization.olci_converter.is_sentinel3_olci_dataset`
     uses, checked directly on the DataTree so this works on in-memory trees
-    with no backing zarr store. Unlike the Sentinel-2 pyramid groups,
-    ``oa01_radiance`` is a *data variable* of the ``measurements`` node
-    (a zarr array member of that group), not a child node.
+    with no backing zarr store. Unlike the Sentinel-2 pyramid groups, the
+    marker is a *data variable* of the ``measurements`` node (a zarr array
+    member of that group), not a child node.
 
     Parameters
     ----------
@@ -127,7 +128,7 @@ def looks_like_sentinel3_olci(dtree: xr.DataTree) -> bool:
     measurements = dtree.children.get("measurements")
     if measurements is None:
         return False
-    return _OLCI_FIRST_BAND in measurements.data_vars
+    return any(band in measurements.data_vars for band in _OLCI_MARKER_BANDS)
 
 
 def select_pipeline(

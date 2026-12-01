@@ -1,4 +1,4 @@
-"""Pydantic-zarr model for the Sentinel-3 OLCI L1 EFR EOPF Zarr structure.
+"""Pydantic-zarr model for the Sentinel-3 OLCI (L1 EFR/ERR, L2 LFR/LRR) EOPF Zarr structure.
 
 Mirrors data_api/s2.py: GroupSpec + closed TypedDict members. Used for
 structural product detection (an EOPF product is OLCI iff it validates here).
@@ -25,9 +25,10 @@ class Sentinel3OlciRootAttrs(BaseModel):
 class Sentinel3OlciMeasurementsMembers(TypedDict, closed=True, total=False):
     """Members of the OLCI measurements group.
 
-    The 21 radiance bands and the per-pixel geolocation coordinate arrays are
-    required in practice but typed optional so partial/variant products still
-    validate; the converter checks for the bands it needs.
+    The bands (21 L1 radiance bands, or the L2 land bands) and the per-pixel
+    geolocation coordinate arrays are required in practice but typed optional
+    so partial/variant products still validate; the converter checks for the
+    bands it needs.
     """
 
     latitude: ArraySpec[object]
@@ -56,10 +57,16 @@ class Sentinel3OlciMeasurementsMembers(TypedDict, closed=True, total=False):
     oa19_radiance: ArraySpec[object]
     oa20_radiance: ArraySpec[object]
     oa21_radiance: ArraySpec[object]
+    # L2 products (LFR/LRR)
+    gifapar: ArraySpec[object]
+    iwv: ArraySpec[object]
+    otci: ArraySpec[object]
+    rc681: ArraySpec[object]
+    rc865: ArraySpec[object]
 
 
 class Sentinel3OlciMeasurementsGroup(GroupSpec[DatasetAttrs, Sentinel3OlciMeasurementsMembers]):
-    """OLCI measurements group: 21 radiance bands + 2-D geolocation."""
+    """OLCI measurements group: L1 radiance or L2 bands + 2-D geolocation."""
 
 
 class Sentinel3OlciRootMembers(TypedDict, closed=True, total=False):
@@ -83,7 +90,7 @@ class Sentinel3OlciRootMembers(TypedDict, closed=True, total=False):
 
 
 class Sentinel3OlciRoot(GroupSpec[Sentinel3OlciRootAttrs, Sentinel3OlciRootMembers]):
-    """Complete Sentinel-3 OLCI L1 EFR EOPF Zarr hierarchy."""
+    """Complete Sentinel-3 OLCI (L1 EFR/ERR, L2 LFR/LRR) EOPF Zarr hierarchy."""
 
     @property
     def measurements(self) -> Sentinel3OlciMeasurementsGroup:
