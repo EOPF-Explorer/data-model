@@ -1554,15 +1554,10 @@ def sanitize_array_attrs(
       carried), not in its attributes; callers that need a CF ``_FillValue``
       attribute (e.g. the NaN workaround for xarray issue #11345) must re-add
       it after sanitizing.
-
-      .. warning:: The Sentinel-3 OLCI converter has its own deliberately
-         divergent sanitizer
-         (``s3_olci_optimization.olci_converter._sanitize_olci_array_attrs_keep_fill``)
-         that **preserves** ``_FillValue`` for raw (non-mask-scaled) input.
-         Edits to the strip-list here do not apply there, and vice versa.
     - The CF attributes are put right (`normalize_cf_array_attrs`): a
-      ``flag_meanings`` list is joined, ``dtype`` is removed, and
-      ``valid_min`` / ``valid_max`` outside the range of *dtype* are removed.
+      ``flag_meanings`` list is joined, ``dtype`` is removed (kept on a
+      boolean *dtype*, so pass it), and ``valid_min`` / ``valid_max`` outside
+      the range of *dtype* are removed.
     - For float measurement arrays (*is_decoded_float=True*), also removes
       the raw-encoding leftover ``fill_value`` and rewrites
       ``units: "digital_counts"`` → ``"1"``. ``valid_min`` / ``valid_max``
