@@ -223,7 +223,7 @@ def convert_s2_optimized(
     # Step 3: Root-level consolidation
     log.info("Step 3: Final root-level metadata consolidation")
     datasets = _planned_dataset_index(plan)
-    add_s2_stac_assets(
+    add_s2_reflectance_stac_info(
         dt_input, datasets, crs=crs, reflectance_shape=_planned_reflectance_shape(plan)
     )
     utils.updated_root_consolidation(
@@ -292,7 +292,7 @@ def _planned_reflectance_shape(plan: Sentinel2GeoZarr) -> tuple[int, ...]:
     return tuple(finest.attributes["spatial:shape"])
 
 
-def add_s2_stac_assets(
+def add_s2_reflectance_stac_info(
     dt_input: xr.DataTree,
     datasets: Mapping[str, Sequence[str] | None],
     crs: CRS | None = None,
@@ -311,14 +311,11 @@ def add_s2_stac_assets(
     if not dt_input.attrs:
         return
 
-    # this can be used to add multiscale paths to the stac attributes
-    updated_stac_attrs = utils.add_multiscale_pyramids_to_stac_metadata(datasets, dt_input.attrs)
-
     # Reference the pyramid root group, not the individual levels. That
     # group carries the `multiscales` attribute, and the
     # `profile=multiscales` media-type parameter tells a consumer to look
     # for it there and resolve the levels from the convention itself.
-    stac = updated_stac_attrs.get("stac_discovery")
+    stac = dt_input.attrs.get("stac_discovery")
     if stac is None:
         return
 
