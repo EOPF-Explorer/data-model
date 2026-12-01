@@ -23,6 +23,7 @@ from zarr.codecs import BloscCodec
 
 from eopf_geozarr.conversion.utils import band_array_paths
 from eopf_geozarr.generic_optimization.generic_converter import create_generic_geozarr_dataset
+from eopf_geozarr.zarr_io import read_documents
 
 from .conftest import create_zarrv3_group_from_json, get_stem
 
@@ -510,8 +511,8 @@ def test_s1_example_snapshot(source_path: pathlib.Path, tmp_path: pathlib.Path) 
 
     _, output_path = convert(tree, tmp_path, spatial_chunk=1024)
 
-    observed_json = GroupSpec.from_zarr(
-        zarr.open_group(str(output_path), use_consolidated=False)
+    observed_json = GroupSpec.from_stored_metadata_json(
+        read_documents(zarr.open_group(str(output_path), use_consolidated=False))
     ).model_dump(mode="json")
     snapshot_path = S1_SNAPSHOT_DIR / (source_path.stem + ".json")
     if os.environ.get("REGENERATE_SNAPSHOTS"):
