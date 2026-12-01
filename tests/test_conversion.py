@@ -1,11 +1,13 @@
 """Tests for the conversion module."""
 
+import pathlib
 from unittest.mock import patch
 
 import numpy as np
 import pytest
 import rioxarray  # noqa: F401  # Import to enable .rio accessor
 import xarray as xr
+import zarr
 
 from eopf_geozarr.conversion import (
     calculate_aligned_chunk_size,
@@ -16,6 +18,7 @@ from eopf_geozarr.conversion import (
     validate_existing_band_data,
 )
 from eopf_geozarr.conversion.geozarr import (
+    create_geozarr_dataset,
     create_overview_dataset_all_vars,
     prepare_dataset_with_crs_info,
 )
@@ -616,3 +619,53 @@ class TestIssue12Fix:
 
 if __name__ == "__main__":
     pytest.main([__file__])
+
+
+_CHECKED = ("dtype", "valid_min", "valid_max")
+
+
+def test_create_geozarr_dataset_normalizes_band_attributes_for_their_data_type(
+    tmp_path: pathlib.Path,
+) -> None:
+    """A boolean band stays a Zarr bool array (its `dtype` attribute is kept for
+    xarray), and a `valid_*` outside an integer band's type is dropped while one
+    inside it is kept."""
+    ny, nx = 64, 64
+    attrs = {"proj:epsg": 32632}
+    ds = xr.Dataset(
+        {
+            "flag": (("y", "x"), np.zeros((ny, nx), bool), {**attrs, "dtype": "<b1"}),
+            "scl": (
+                ("y", "x"),
+                np.ones((ny, nx), "uint8"),
+                {**attrs, "dtype": "<u1", "valid_min": 1, "valid_max": 65535},
+            ),
+            "b02": (
+                ("y", "x"),
+                np.ones((ny, nx), "uint16"),
+                {**attrs, "dtype": "<u2", "valid_min": 1, "valid_max": 65535},
+            ),
+        },
+        coords={"x": np.arange(nx) * 10.0 + 500000, "y": np.arange(ny) * -10.0 + 5000000},
+    )
+    out = str(tmp_path / "out.zarr")
+    create_geozarr_dataset(
+        xr.DataTree.from_dict({"/measurements/r10m": ds}),
+        ["/measurements/r10m"],
+        out,
+        spatial_chunk=32,
+        min_dimension=16,
+    )
+
+    level = zarr.open_group(out, mode="r")["measurements/r10m"]
+    assert isinstance(level, zarr.Group)
+    stored = {
+        name: (str(array.dtype), {k: v for k, v in array.attrs.items() if k in _CHECKED})
+        for name in ("flag", "scl", "b02")
+        if isinstance(array := level[name], zarr.Array)
+    }
+    assert stored == {
+        "flag": ("bool", {"dtype": "<b1"}),
+        "scl": ("uint8", {"valid_min": 1}),
+        "b02": ("uint16", {"valid_min": 1, "valid_max": 65535}),
+    }
