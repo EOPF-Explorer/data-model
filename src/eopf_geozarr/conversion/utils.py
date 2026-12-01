@@ -1079,6 +1079,32 @@ def _resolve_asset_keys(candidates: Mapping[str, str], taken: set[str]) -> dict[
     return resolved
 
 
+def _drop_stale_assets(stac_attrs: dict[str, Any], datasets: Mapping[str, object]) -> None:
+    """Remove the assets whose array is no longer at its href after the conversion.
+
+    Only hrefs into a group the conversion wrote (a key of `datasets`) are checked: the
+    asset is stale if that group is a parent without own arrays (`None`, e.g. OLCI
+    `/measurements` once its bands are moved to `/measurements/r0`) or no longer holds
+    the variable. Assets of groups not in `datasets`, URLs and placeholders (e.g.
+    `"null"`) are kept.
+    """
+    groups = {path.strip("/"): ds for path, ds in datasets.items()}
+    stale: dict[str, str] = {}
+    for key, asset in stac_attrs.items():
+        if not isinstance(asset, Mapping) or not _is_store_href(href := asset.get("href")):
+            continue
+        group, _, var_name = href.strip("/").rpartition("/")
+        if group not in groups:
+            continue
+        ds = groups[group]
+        if ds is None or (isinstance(ds, xr.Dataset) and var_name not in ds.variables):
+            stale[key] = href
+    for key in stale:
+        del stac_attrs[key]
+    if stale:
+        log.info("Removed STAC assets of arrays moved by the conversion", assets=stale)
+
+
 def extend_stac_discovery_metadata(
     datasets: Mapping[str, object],
     dt_attributes: dict[Hashable, Any],
@@ -1092,6 +1118,13 @@ def extend_stac_discovery_metadata(
     `<variable>_<group name>` (e.g. `b02_r120m`); a key already in use is not replaced.
 
     Covers the addition of missing assets (due to CPM not adding them), to S1 GRD and SLC.
+
+    Assets of arrays the conversion moved (e.g. the S3 OLCI bands from `/measurements`
+    to `/measurements/r0`) are removed with `_drop_stale_assets`, based on the provided `datasets` dictionary which cotnains touched groups (should include all).
+
+    This means, non-existing assets are removed for ALL datasets BEFORE adding them back again, wheras the scanning and addition of missing assets is only applied for `stac_asset_paths` (namely `measurements` and any `multiscale` group). This behaviour does not change previous outputs and maintains the structure of previous commits.
+
+
     """
     if product_type is None:
         log.warning(
@@ -1099,10 +1132,6 @@ def extend_stac_discovery_metadata(
         )
 
     if product_type in {
-        SType.LFR,
-        SType.LRR,
-        SType.EFR,
-        SType.ERR,
         SType.RBT,
         SType.FRP,
         SType.LST,
@@ -1114,6 +1143,10 @@ def extend_stac_discovery_metadata(
     # no `assets` at all (e.g. test trees) -> nothing to extend; an empty `{}` (e.g. SLC) still gets filled
     if stac_attrs is None:
         return dt_attributes
+
+    # assets of arrays that were moved by the conversion (e.g. OLCI `/measurements/<band>` -> `/measurements/r0/<band>`)
+    # are dropped first so stale assets are removed and the moved arrays get new assets to maintain integrety of the store
+    _drop_stale_assets(stac_attrs, datasets)
 
     existing_hrefs = {
         asset["href"].strip("/")
@@ -1168,11 +1201,16 @@ def extend_stac_discovery_metadata(
                     burst_id = "_".join(href.split("/")[1].split("_")[-2:])
                     asset_key = f"{var_name}_{burst_id}"
 
+                # S3 OLCI multiscale levels are named by their level -> `oa01_radiance_r0`
+                elif product_type in {SType.LFR, SType.LRR, SType.EFR, SType.ERR}:
+                    level = group_path.rsplit("/", 1)[-1]  # "r0", "r1", ...
+                    asset_key = f"{var_name}_{level}"
+
                 # catch-all for non-None `product_types` as all other ones are set. Remove once all products are added`covered and switch to generic assigning method
                 else:
                     # not reached, but kept in place as sepcific tests catch that behaviour and a changing `SType` behaviour might make it relevant
                     raise ValueError(
-                        "until now only `L2A`, `L1C`, `GRD`, `OCN`, and `SLC` are supported."
+                        "until now only `L2A`, `L1C`, `GRD`, `OCN`, `SLC`, `EFR`, `ERR`, `LFR` and `LRR` are supported."
                     )
 
                 candidates[href] = asset_key

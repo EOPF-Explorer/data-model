@@ -3,14 +3,12 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Mapping
 from dataclasses import dataclass
 from itertools import pairwise
 from typing import TYPE_CHECKING, Any, cast
 
 import rioxarray  # noqa: F401
 import structlog
-import xarray as xr
 import zarr
 from zarr_cm import LayoutObject, MultiscalesAttrs, Transform
 
@@ -29,6 +27,7 @@ from eopf_geozarr.s3_olci_optimization.olci_multiscale import (
 if TYPE_CHECKING:
     from collections.abc import Collection
 
+    import xarray as xr
     from zarr.core.common import JSON
 
 log = structlog.get_logger()
@@ -97,68 +96,6 @@ def is_sentinel3_olci_dataset(group: zarr.Group) -> bool:
     except KeyError:
         return False
     return any(band in members for band in OLCI_MARKER_BANDS)
-
-
-def update_s3_stac_assets(dt_input: xr.DataTree, datasets: Mapping[str, object]) -> None:
-    """Add the S3 pyramid levels (if added) and remove/replace the not existing assets as they are moved to /r0
-    Updates `dt_input.attrs["stac_discovery"]` in place, so call it before
-    `updated_root_consolidation` writes the root metadata from those attributes.
-    """
-    if not dt_input.attrs:
-        return
-    dt_attributes = dt_input.attrs
-    stac_attrs = dt_attributes.get("stac_discovery", {}).get("assets")
-
-    if not stac_attrs:
-        return
-
-    existing_hrefs = {
-        asset["href"].strip("/")
-        for asset in stac_attrs.values()
-        if isinstance(asset, Mapping) and utils._is_store_href(asset.get("href"))
-    }
-
-    # collect all touched hrefs to comapre against existing ones and filter out replaced assets
-    touched_hrefs = []
-
-    for group_path, ds in datasets.items():
-        if ds is None:
-            continue
-        # catch object != dataset for typing
-        if not isinstance(ds, xr.Dataset):
-            log.warning("Found non-dataset object in datasets!", dataset=ds)
-            continue
-        resolution = group_path.rsplit("/", 1)[-1]  # "r0, r1, r2, ..."
-        for var_name in ds.data_vars:
-            href = f"{group_path}/{var_name}"
-            if href.strip("/") in existing_hrefs:
-                touched_hrefs.append(href.strip("/"))
-                continue
-            asset_key = f"{var_name}_{resolution}"
-            if asset_key in stac_attrs:
-                log.warning(
-                    "STAC asset key already in use, not adding an asset", asset=asset_key, href=href
-                )
-                continue
-            stac_attrs[asset_key] = {"href": href, "title": asset_key}
-
-    # in the end remove the now redundant /measurement/oa18_radiance -> now in
-    redundant_measurement_hrefs = existing_hrefs.difference(touched_hrefs)
-    redundant_measurement_hrefs.discard("null")
-
-    if len(redundant_measurement_hrefs) > 0:
-        for redundant_href in redundant_measurement_hrefs:
-            asset_key = redundant_href.split("/")[
-                1
-            ]  # eg.: 'measurements/oa08_radiance' -> 'oa08_radiance'
-            if asset_key in stac_attrs:
-                stac_attrs.pop(asset_key)
-            else:
-                raise KeyError(
-                    f"Redundant href {redundant_href} as asset_key {asset_key} SHOULD be available in `stac_attrs`."
-                )
-
-    return
 
 
 def olci_native_multiscales(
@@ -381,7 +318,6 @@ def convert_olci_optimized(
             )
             processed_groups[group_path] = ds_out
 
-    update_s3_stac_assets(dt_input, processed_groups)
     # root/sub-root level consolidation and attribute handling
     utils.updated_root_consolidation(dt_input, output_path, processed_groups)
 

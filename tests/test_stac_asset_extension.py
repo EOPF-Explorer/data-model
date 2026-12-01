@@ -222,16 +222,13 @@ def test_unknown_product_type_falls_back_to_variable_group_keys_and_warns() -> N
     assert [entry["log_level"] for entry in logs] == ["warning"]
 
 
-@pytest.mark.parametrize(
-    "product_type",
-    [SType.EFR, SType.ERR, SType.LFR, SType.LRR, SType.RBT, SType.FRP, SType.LST],
-)
-def test_s3_products_are_not_extended_yet(product_type: SType) -> None:
-    """S3 has no key rule yet: its assets stay as they are, with a warning instead of the catch-all error."""
+@pytest.mark.parametrize("product_type", [SType.RBT, SType.FRP, SType.LST])
+def test_s3_slstr_products_are_not_extended_yet(product_type: SType) -> None:
+    """S3 SLSTR has no key rule yet: its assets stay as they are, with a warning instead of the catch-all error."""
     attrs = stac_attrs({})
     with capture_logs() as logs:
         result = extend_stac_discovery_metadata(
-            {"/measurements": dataset("oa01_radiance")}, attrs, product_type
+            {"/measurements": dataset("s1_radiance_an")}, attrs, product_type
         )
 
     assert result is attrs
@@ -332,6 +329,51 @@ def test_slc_keys_carry_swath_and_burst() -> None:
         "slc_IW3_258176",
         "azimuth_time_gcp_IW3_258176",
     }
+
+
+@pytest.mark.parametrize("product_type", [SType.EFR, SType.ERR, SType.LFR, SType.LRR])
+def test_olci_moved_bands_replace_their_assets(product_type: SType) -> None:
+    """OLCI bands move from `/measurements` to the levels `/measurements/r<n>`.
+
+    The assets of the input point to `/measurements/<band>`, which no longer exists: they
+    are removed and every level gets a `<band>_r<n>` asset. Assets of other groups, of
+    groups not written and placeholders (`"null"`) are kept.
+    """
+    attrs = stac_attrs(
+        {
+            "oa01_radiance": {"href": "/measurements/oa01_radiance", "title": "oa01_radiance"},
+            "oa01_radiance_unc": {"href": "/quality/oa01_radiance_unc"},
+            "sza": {"href": "/conditions/geometry/sza"},
+            "analytic": {"href": "null"},
+        }
+    )
+    datasets: dict[str, object] = {
+        "/measurements": None,
+        "/measurements/r0": dataset("oa01_radiance"),
+        "/measurements/r1": dataset("oa01_radiance"),
+        "/quality": dataset("oa01_radiance_unc"),
+    }
+    with capture_logs():
+        extend_stac_discovery_metadata(datasets, attrs, product_type)
+
+    assert attrs["stac_discovery"]["assets"] == {
+        "oa01_radiance_unc": {"href": "/quality/oa01_radiance_unc"},
+        "sza": {"href": "/conditions/geometry/sza"},
+        "analytic": {"href": "null"},
+        "oa01_radiance_r0": {"href": "/measurements/r0/oa01_radiance", "title": "oa01_radiance_r0"},
+        "oa01_radiance_r1": {"href": "/measurements/r1/oa01_radiance", "title": "oa01_radiance_r1"},
+    }
+
+
+def test_asset_of_a_variable_missing_from_its_written_group_is_removed() -> None:
+    """A written group that no longer holds the variable makes its asset stale."""
+    attrs = stac_attrs(
+        {"gone": {"href": "/measurements/gone"}, "grd": {"href": "/measurements/grd"}}
+    )
+    with capture_logs():
+        extend_stac_discovery_metadata({"/measurements": dataset("grd")}, attrs, SType.GRD)
+
+    assert attrs["stac_discovery"]["assets"] == {"grd": {"href": "/measurements/grd"}}
 
 
 # --- extend_stac_discovery_metadata: key collisions ------------------------------------
