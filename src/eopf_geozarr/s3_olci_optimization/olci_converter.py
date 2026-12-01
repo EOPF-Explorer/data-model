@@ -1,11 +1,10 @@
-"""Top-level Sentinel-3 OLCI L1 EFR -> GeoZarr conversion."""
+"""Top-level Sentinel-3 OLCI (L1 EFR/ERR, L2 LFR/LRR) -> GeoZarr conversion."""
 
 from __future__ import annotations
 
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass
-from enum import StrEnum
 from itertools import pairwise
 from typing import TYPE_CHECKING, Any, cast
 
@@ -16,68 +15,32 @@ import zarr
 from zarr_cm import LayoutObject, MultiscalesAttrs, Transform
 
 from eopf_geozarr.conversion import utils
-from eopf_geozarr.conversion.utils import build_convention_attrs
-from eopf_geozarr.cpm.routing import product_type_of
+from eopf_geozarr.conversion.utils import SType, build_convention_attrs
 from eopf_geozarr.data_api.s3_olci import Sentinel3OlciRoot
-from eopf_geozarr.s3_olci_optimization.olci_band_mapping import OLCI_BANDS
+from eopf_geozarr.s3_olci_optimization.olci_band_mapping import (
+    OLCI_BANDS_BY_PRODUCT,
+    OLCI_MARKER_BANDS,
+)
 from eopf_geozarr.s3_olci_optimization.olci_multiscale import (
     SWATH_DIMS,
     reduce_swath,
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from zarr.core.common import JSON
 
 log = structlog.get_logger()
 
+RESOLUTION_LEVEL: dict[SType, str] = {
+    SType.LFR: "FR",
+    SType.LRR: "RR",
+    SType.EFR: "FR",
+    SType.ERR: "RR",
+}
 
-class S3Type(StrEnum):
-    OLC = "OLC"
-    SLS = "SLS"
-
-    @classmethod
-    def from_filename(cls, filename: str | None) -> S3Type | None:
-        if not filename:
-            return None
-        for member in cls:
-            if member.value in filename:
-                return member
-        return None
-
-    @classmethod
-    def from_datatree(cls, dt: xr.DataTree) -> S3Type | None:
-        """Product level from `stac_discovery` `product:type`, else from the tree name.
-
-        A tree opened from a Zarr store has no name, so the name alone is not enough.
-        """
-        return cls.from_filename(product_type_of(dt)) or cls.from_filename(dt.name)
-
-
-class ResolutionLevel(StrEnum):
-    FR = "FR"
-    RR = "RR"
-
-    @classmethod
-    def from_filename(cls, filename: str | None) -> ResolutionLevel | None:
-        if not filename:
-            return None
-        # cheap solution -> ONLY for S3 OLC as this is this scripts purpose (no other sensors)
-        # to avoid confusion with other modes and restrict the impact of characters included after the product definition,
-        # this check limits the considered section of filenames to the product indicators
-        # also checks out for pre-defined `product_type_of(dt)`
-        cropped_filename = filename[:12]
-        for member in cls:
-            if member.value in cropped_filename:
-                return member
-        return None
-
-    @classmethod
-    def from_datatree(cls, dt: xr.DataTree) -> ResolutionLevel | None:
-        """Product level from `stac_discovery` `product:type`, else from the tree name.
-
-        A tree opened from a Zarr store has no name, so the name alone is not enough.
-        """
-        return cls.from_filename(product_type_of(dt)) or cls.from_filename(dt.name)
+OLCI_PRODUCTS: set[SType] = {SType.LFR, SType.LRR, SType.EFR, SType.ERR}
 
 
 @dataclass(frozen=True)
@@ -89,15 +52,9 @@ class S3MultiscaleSpec:
     scale_levels: tuple[int, ...]
     """Levels used for the generation of multiscales. The avaiable data is saved as r0, with the others are coarsened from the level before them."""
 
-    product_levels: frozenset[S3Type] | None = None
-    """Products the group exists in; `None` means every product."""
-
     @property
     def finest_key(self) -> str:
         return f"r{self.scale_levels[0]}"
-
-    def applies_to(self, s3_type: S3Type | None) -> bool:
-        return self.product_levels is None or s3_type in self.product_levels
 
 
 FR_REFLECTANCE_MULTISCALE = S3MultiscaleSpec(
@@ -112,11 +69,11 @@ RR_REFLECTANCE_MULTISCALE = S3MultiscaleSpec(
 
 
 def is_sentinel3_olci_dataset(group: zarr.Group) -> bool:
-    """Return True if *group* is a Sentinel-3 OLCI L1 EFR product.
+    """Return True if *group* is a Sentinel-3 OLCI L1 (EFR/ERR) or L2 (LFR/LRR) product.
 
     Detection is structural: the group must validate against
-    ``Sentinel3OlciRoot`` and its ``measurements`` group must contain the
-    first OLCI radiance band.
+    ``Sentinel3OlciRoot`` and its ``measurements`` group must contain one of
+    ``OLCI_MARKER_BANDS`` (the first L1 radiance band or the first L2 band).
 
     Detection is intentionally conservative: ``Sentinel3OlciRoot`` uses a
     closed member set and requires the standard EOPF root attrs, so a
@@ -136,9 +93,10 @@ def is_sentinel3_olci_dataset(group: zarr.Group) -> bool:
         log.debug("Not an OLCI dataset", error=str(e))
         return False
     try:
-        return OLCI_BANDS[0] in model.measurements.members
+        members = model.measurements.members
     except KeyError:
         return False
+    return any(band in members for band in OLCI_MARKER_BANDS)
 
 
 def update_s3_stac_assets(dt_input: xr.DataTree, datasets: Mapping[str, object]) -> None:
@@ -208,10 +166,15 @@ def olci_native_multiscales(
     base_resolution_dataset: xr.Dataset,
     output_group: zarr.Group,
     spatial_chunk: int,
+    bands: Collection[str],
     enable_sharding: bool = True,
     compression_level: int = 3,
 ) -> dict[str, Any]:
-    """OLCI multiscales calculated on the native sensor grid."""
+    """OLCI multiscales calculated on the native sensor grid.
+
+    *bands* are the variables which will be block-averaged by `reduce_swath`, e.g.
+    ``OLCI_BANDS_BY_PRODUCT[product_type]`` -> pre-defined set of band names
+    """
 
     base_path, scale_levels = spec.base_path, spec.scale_levels
     pyramid_dims = SWATH_DIMS
@@ -256,7 +219,8 @@ def olci_native_multiscales(
         dest_level_path = f"{base_path}/{dest_level_name}"
 
         downsampled_dataset = utils._rechunk_ds(
-            reduce_swath(current, factor=2, dims=pyramid_dims), spatial_chunk=spatial_chunk
+            reduce_swath(current, factor=2, dims=pyramid_dims, bands=bands),
+            spatial_chunk=spatial_chunk,
         )
 
         log.info(
@@ -339,21 +303,13 @@ def convert_olci_optimized(
     processed_groups: dict[str, xr.Dataset | None] = {}
     output_group: zarr.Group = zarr.open_group(output_path)
 
-    s3_type = S3Type.from_datatree(dt_input)
-    if s3_type is None:
-        log.warning(
-            "Could not determine S3 product level (OLCI/SLSTR);",
-            product_type=product_type_of(dt_input),
-            name=dt_input.name,
+    product_type = SType.from_datatree(dt_input)
+    if product_type is None or product_type not in OLCI_PRODUCTS:
+        raise ValueError(
+            f"Need to have a fitting `product_type` to match `OLCI_PRODUCTS`. Current `product_type`=={product_type}"
         )
 
-    s3_resolution = ResolutionLevel.from_datatree(dt_input)
-    if s3_resolution is None:
-        log.warning(
-            "Could not determine S3 resolution level (FR - full resolution (300m), RR - reduced resolution (1200m));",
-            product_type=product_type_of(dt_input),
-            name=dt_input.name,
-        )
+    s3_resolution = RESOLUTION_LEVEL[product_type]
 
     # rechunk everything
     for group_path in dt_input.groups:
@@ -392,28 +348,22 @@ def convert_olci_optimized(
         is_measurement_group = group_path == "/measurements"
 
         if is_measurement_group:
-            # add function call
-            if s3_type == S3Type.OLC.value:
-                multiscale_spec = (
-                    FR_REFLECTANCE_MULTISCALE
-                    if s3_resolution == "FR"
-                    else RR_REFLECTANCE_MULTISCALE
-                )
-                ms_measurement_processed_groups = olci_native_multiscales(
-                    multiscale_spec,
-                    base_resolution_dataset=dataset,
-                    output_group=output_group,
-                    spatial_chunk=spatial_chunk,
-                    enable_sharding=enable_sharding,
-                    compression_level=compression_level,
-                )
+            multiscale_spec = (
+                FR_REFLECTANCE_MULTISCALE if s3_resolution == "FR" else RR_REFLECTANCE_MULTISCALE
+            )
+            ms_measurement_processed_groups = olci_native_multiscales(
+                multiscale_spec,
+                base_resolution_dataset=dataset,
+                output_group=output_group,
+                spatial_chunk=spatial_chunk,
+                bands=OLCI_BANDS_BY_PRODUCT[product_type],
+                enable_sharding=enable_sharding,
+                compression_level=compression_level,
+            )
 
-                # add to processed_groups
-                processed_groups.update(ms_measurement_processed_groups)
-            elif s3_type == S3Type.SLS.value:
-                raise ValueError("Processing here for SLSTR is not implemented yet.")
-            else:
-                raise ValueError("An `S3Type` needs to be assigned to this datatree.")
+            # add to processed_groups
+            processed_groups.update(ms_measurement_processed_groups)
+
         else:
             encoding = utils.create_uniform_encoding(
                 dataset,

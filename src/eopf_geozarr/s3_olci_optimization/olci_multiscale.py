@@ -31,9 +31,11 @@ import structlog
 import xarray as xr
 
 from eopf_geozarr.conversion.encoding_utils import find_fill_value
-from eopf_geozarr.s3_olci_optimization.olci_band_mapping import OLCI_BANDS
+from eopf_geozarr.s3_olci_optimization.olci_band_mapping import OLCI_L1_BANDS
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from affine import Affine
     from zarr_cm import SpatialAttrs
 
@@ -171,7 +173,11 @@ def _geodesic_block_mean(
 
 
 def reduce_swath(
-    ds: xr.Dataset, factor: int = 2, *, dims: tuple[str, str] = SWATH_DIMS
+    ds: xr.Dataset,
+    factor: int = 2,
+    *,
+    dims: tuple[str, str] = SWATH_DIMS,
+    bands: Collection[str] = OLCI_L1_BANDS,
 ) -> xr.Dataset:
     """Return *ds* with radiance and altitude block-averaged, other spatial variables decimated.
 
@@ -182,11 +188,14 @@ def reduce_swath(
     Parameters spanning the *dims* spatial dimensions (default ``(rows, columns)``)
     are processed; other variables pass through unchanged.
 
-    Radiance variables (those named in :data:`OLCI_BANDS`) are averaged over
+    Band variables (those named in *bands*, by default the L1 radiance
+    bands :data:`OLCI_L1_BANDS`) are averaged over
     ``factor x factor`` pixel blocks with fill-value awareness: fill pixels
     are masked before averaging so a single fill pixel does not contaminate
     the entire block.  Blocks where ALL pixels are fill are set back to the
     fill value in the output.
+    `OLCI_L1_BANDS` is provided as a default value to route the tests accordingly.
+
 
     Altitude (identified by ``standard_name`` falling back to variable name)
     is fill-aware block-averaged exactly like radiance, so the elevation of
@@ -200,6 +209,8 @@ def reduce_swath(
     are decimated by trimmed stride; variables that do not span the *dims*
     spatial dimensions are passed through unchanged.
 
+    This fucntion can easily be extended by providing addtional `bands` to allow SLSTR multiscale computation.
+
     Parameters
     ----------
     ds:
@@ -208,6 +219,11 @@ def reduce_swath(
     factor:
         Spatial reduction factor.  Must be >= 1.  Factor 1 returns *ds*
         unchanged.
+    dims:
+        The two spatial dimensions to reduce over.
+    bands:
+        Names of the band variables that get fill-aware block averaging;
+        see :data:`OLCI_BANDS_BY_PRODUCT` for the bands of each product type.
 
     Returns
     -------
@@ -225,7 +241,7 @@ def reduce_swath(
     if factor == 1:
         return ds
 
-    olci_band_set: frozenset[str] = frozenset(OLCI_BANDS)
+    olci_band_set: frozenset[str] = frozenset(bands)
     result_vars: dict[str, xr.DataArray] = {}
     result_coords: dict[str, xr.DataArray] = {}
 

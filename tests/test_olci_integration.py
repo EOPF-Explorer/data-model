@@ -663,3 +663,81 @@ def test_convert_olci_enable_sharding(tmp_path: pathlib.Path) -> None:
         ), path
     assert unsharded == []
     _assert_same_values(sharded, plain)
+
+
+@pytest.mark.parametrize(
+    ("product_type", "levels"),
+    [("S03OLCLFR", ["r0", "r1", "r2", "r3"]), ("S03OLCLRR", ["r0", "r1", "r2"])],
+    ids=("lfr", "lrr"),
+)
+def test_convert_olci_l2_averages_bands_and_decimates_flags(
+    tmp_path: pathlib.Path, product_type: str, levels: list[str]
+) -> None:
+    """L2 bands are fill-aware block-averaged; flags are never averaged.
+
+    Regression for L2 overviews that were declared `average` but decimated,
+    because `reduce_swath` only averaged the L1 radiance names: `rc681` (an
+    L2 band from `OLCI_BANDS_BY_PRODUCT`) must be the mean of each 2x2 block,
+    ignoring fill pixels. A bitmask must not be averaged: `lqsf` placed in
+    `measurements` is stride-decimated, and the real product's `quality/lqsf`
+    is copied bit-exact and gets no pyramid. The tree is raw (packed integers,
+    CF values in `.attrs`), as the CLI opens products.
+    """
+    rows, cols = 40, 48
+    rng = np.random.default_rng(0)
+    swath = ("rows", "columns")
+    fill = 65535
+
+    rc681 = rng.integers(0, 6000, size=(rows, cols)).astype("uint16")
+    rc681[::2, ::2] = fill  # one fill pixel in every 2x2 block
+    rc681[:2, :2] = fill  # and one all-fill block
+    lqsf = rng.integers(0, 2**32, size=(rows, cols), dtype="uint32")
+    flag_attrs = {"flag_masks": [1, 2, 4, 8], "flag_meanings": "a b c d"}
+    lat, lon = np.meshgrid(
+        45.0 + 0.003 * np.arange(rows), 10.0 + 0.003 * np.arange(cols), indexing="ij"
+    )
+
+    dt = xr.DataTree()
+    dt.attrs = {"stac_discovery": {"properties": {"product:type": product_type}}}
+    dt["measurements"] = xr.DataTree(
+        xr.Dataset(
+            {
+                "rc681": (swath, rc681, {"scale_factor": 1e-4, "_FillValue": fill}),
+                "lqsf": (swath, lqsf, flag_attrs),
+            },
+            coords={
+                "latitude": (swath, lat, {"standard_name": "latitude"}),
+                "longitude": (swath, lon, {"standard_name": "longitude"}),
+            },
+        )
+    )
+    dt["quality"] = xr.DataTree(xr.Dataset({"lqsf": (swath, lqsf, flag_attrs)}))
+
+    out = str(tmp_path / "olci_l2.zarr")
+    convert_olci_optimized(dt, output_path=out)
+    root = zarr.open_group(out, mode="r")
+
+    def read(path: str) -> np.ndarray:
+        arr = root[path]
+        assert isinstance(arr, zarr.Array), path
+        return np.asarray(arr[:])
+
+    meas = root["measurements"]
+    assert isinstance(meas, zarr.Group)
+    assert sorted(meas.group_keys()) == levels
+    assert meas.attrs["multiscales"]["resampling_method"] == "average"  # type: ignore[index,call-overload]
+
+    r1_rc681 = read("measurements/r1/rc681")
+    masked = np.where(rc681 == fill, np.nan, rc681.astype("float64"))
+    block_mean = np.nanmean(masked.reshape(rows // 2, 2, cols // 2, 2), axis=(1, 3))
+    expected = np.where(np.isnan(block_mean), fill, np.round(block_mean)).astype("uint16")
+    np.testing.assert_array_equal(r1_rc681, expected)
+    assert r1_rc681[0, 0] == fill
+    # Decimation would have kept the fill pixel at [::2, ::2] everywhere.
+    assert (r1_rc681[1:, 1:] != fill).all()
+
+    for level, step in zip(levels[1:], (2, 4, 8), strict=False):
+        observed = read(f"measurements/{level}/lqsf")
+        np.testing.assert_array_equal(observed, lqsf[::step, ::step], err_msg=level)
+
+    np.testing.assert_array_equal(read("quality/lqsf"), lqsf)
