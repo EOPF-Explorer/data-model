@@ -273,7 +273,6 @@ def convert_command(args: argparse.Namespace) -> None:
             dt_geozarr = convert_olci_optimized(
                 dt_raw,
                 output_path=output_path,
-                min_dimension=args.min_dimension,
             )
         else:
             dt_geozarr = create_geozarr_dataset(
@@ -1512,6 +1511,11 @@ def add_s3_olci_optimization_commands(subparsers: argparse._SubParsersAction) ->
 
 def convert_s3_olci_optimized_command(args: argparse.Namespace) -> None:
     """Execute S3 OLCI optimized conversion command."""
+    if args.output_grid != "native":
+        raise NotImplementedError(
+            "--output-grid is not available for Sentinel-3 OLCI at this time: the product "
+            "stays on the instrument grid."
+        )
     dt_input = open_source_datatree(str(args.input_path), mask_and_scale=False)
     convert_olci_optimized(
         dt_input,
@@ -1519,8 +1523,6 @@ def convert_s3_olci_optimized_command(args: argparse.Namespace) -> None:
         enable_sharding=args.enable_sharding,
         spatial_chunk=args.spatial_chunk,
         compression_level=args.compression_level,
-        min_dimension=args.min_dimension,
-        output_grid=args.output_grid,
     )
     log.info("S3 OLCI optimization completed", output_path=args.output_path)
 
