@@ -1079,6 +1079,19 @@ def _resolve_asset_keys(candidates: Mapping[str, str], taken: set[str]) -> dict[
     return resolved
 
 
+def _dataset_variable_names(ds: object) -> tuple[str, ...] | None:
+    """The data variable names of a `datasets` entry, or None if it holds no dataset.
+
+    An entry is an `xr.Dataset` (the DataTree writers) or the names themselves
+    (the plan-driven S2 writer, which has no Dataset in hand).
+    """
+    if isinstance(ds, xr.Dataset):
+        return tuple(str(name) for name in ds.data_vars)
+    if isinstance(ds, tuple | list) and all(isinstance(name, str) for name in ds):
+        return tuple(ds)
+    return None
+
+
 def _drop_stale_assets(stac_attrs: dict[str, Any], datasets: Mapping[str, object]) -> None:
     """Remove the assets whose array is no longer at its href after the conversion.
 
@@ -1097,7 +1110,8 @@ def _drop_stale_assets(stac_attrs: dict[str, Any], datasets: Mapping[str, object
         if group not in groups:
             continue
         ds = groups[group]
-        if ds is None or (isinstance(ds, xr.Dataset) and var_name not in ds.variables):
+        held = ds.variables if isinstance(ds, xr.Dataset) else _dataset_variable_names(ds)
+        if held is None or var_name not in held:
             stale[key] = href
     for key in stale:
         del stac_attrs[key]
@@ -1166,11 +1180,11 @@ def extend_stac_discovery_metadata(
             else True
         )
         if add_stac_assets:
-            # catch object != dataset for typing
-            if not isinstance(ds, xr.Dataset):
+            var_names = _dataset_variable_names(ds)
+            if var_names is None:
                 log.warning("Found non-dataset object in datasets!", dataset=ds)
                 continue
-            for var_name in ds.data_vars:
+            for var_name in var_names:
                 href = f"{group_path}/{var_name}"
 
                 # skip if its spatial_ref, root, or already included

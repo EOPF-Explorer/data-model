@@ -17,9 +17,7 @@ from pydantic_zarr.core import tuplify_json
 from pydantic_zarr.v3 import GroupSpec
 from zarr.core.metadata import ArrayV3Metadata
 
-# from eopf_geozarr.s3_olci_optimization.olci_converter import (
-#     _sanitize_olci_array_attrs_keep_fill,
-# )
+from eopf_geozarr.zarr_io import read_documents
 
 if TYPE_CHECKING:
     import pathlib
@@ -404,7 +402,7 @@ def _assert_olci_conversion_matches_snapshot(
     out = str(tmp_path / "out.zarr")
     convert_olci_optimized(dt_in, output_path=out, enable_sharding=True)
 
-    # Each consolidated block is a snapshot, and GroupSpec.from_zarr below reads the
+    # Each consolidated block is a snapshot, and read_documents below reads the
     # levels through the `measurements` block, so a stale block would hide a late
     # write. Re-consolidating a current store rewrites the same bytes (#303).
     for path in ("measurements", ""):
@@ -415,7 +413,9 @@ def _assert_olci_conversion_matches_snapshot(
         assert meta.read_bytes() == before, f"/{path}: consolidated block is stale"
 
     observed_group = zarr.open_group(out, use_consolidated=False)
-    observed_structure_json = GroupSpec.from_zarr(observed_group).model_dump()
+    observed_structure_json = GroupSpec.from_stored_metadata_json(
+        read_documents(observed_group)
+    ).model_dump()
 
     expected_path = Path("tests/_test_data/optimized_olci_examples") / (
         f"{group_path.stem}-olc-native.json"
@@ -524,7 +524,9 @@ def _arrays(out: str) -> dict[str, zarr.Array]:
 
 def _structure(out: str) -> dict[str, str]:
     """Flattened store metadata as canonical JSON (a NaN fill value never equals itself)."""
-    flat = GroupSpec.from_zarr(zarr.open_group(out, mode="r", use_consolidated=False)).to_flat()
+    flat = GroupSpec.from_stored_metadata_json(
+        read_documents(zarr.open_group(out, mode="r", use_consolidated=False))
+    ).to_flat()
     return {path: json.dumps(node.model_dump(), sort_keys=True) for path, node in flat.items()}
 
 
