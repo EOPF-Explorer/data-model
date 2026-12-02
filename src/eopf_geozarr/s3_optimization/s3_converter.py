@@ -15,11 +15,11 @@ from zarr_cm import LayoutObject, MultiscalesAttrs, Transform
 from eopf_geozarr.conversion import utils
 from eopf_geozarr.conversion.utils import SType, build_convention_attrs
 from eopf_geozarr.data_api.s3_olci import Sentinel3OlciRoot
-from eopf_geozarr.s3_olci_optimization.olci_band_mapping import (
+from eopf_geozarr.s3_optimization.olci_band_mapping import (
     OLCI_BANDS_BY_PRODUCT,
     OLCI_MARKER_BANDS,
 )
-from eopf_geozarr.s3_olci_optimization.olci_multiscale import (
+from eopf_geozarr.s3_optimization.s3_multiscale import (
     SWATH_DIMS,
     reduce_swath,
 )
@@ -98,7 +98,7 @@ def is_sentinel3_olci_dataset(group: zarr.Group) -> bool:
     return any(band in members for band in OLCI_MARKER_BANDS)
 
 
-def olci_native_multiscales(
+def s3_native_multiscales(
     spec: S3MultiscaleSpec,
     base_resolution_dataset: xr.Dataset,
     output_group: zarr.Group,
@@ -218,7 +218,7 @@ def olci_native_multiscales(
     return dst_processed_groups
 
 
-def convert_olci_optimized(
+def convert_s3_optimized(
     dt_input: xr.DataTree,
     *,
     output_path: str,
@@ -288,7 +288,7 @@ def convert_olci_optimized(
             multiscale_spec = (
                 FR_REFLECTANCE_MULTISCALE if s3_resolution == "FR" else RR_REFLECTANCE_MULTISCALE
             )
-            ms_measurement_processed_groups = olci_native_multiscales(
+            ms_measurement_processed_groups = s3_native_multiscales(
                 multiscale_spec,
                 base_resolution_dataset=dataset,
                 output_group=output_group,

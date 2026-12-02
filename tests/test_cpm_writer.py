@@ -220,7 +220,7 @@ def test_resolve_forced_pipeline_olci_suppressed_without_s2_structure() -> None:
         tree,
         generic_rechunker=None,
         s2_optimized=None,
-        s3_olci_optimized=False,
+        s3_optimized=False,
     )
     assert resolved == "generic"
 
@@ -246,7 +246,7 @@ def test_resolve_forced_pipeline_olci_suppressed_with_s2_structure() -> None:
         tree,
         generic_rechunker=None,
         s2_optimized=None,
-        s3_olci_optimized=False,
+        s3_optimized=False,
     )
     assert resolved == "s2-optimized"
 
@@ -339,7 +339,7 @@ def test_resolve_forced_pipeline_generic_rechunker(product_type: str, expected: 
         _tree_with_product_type(product_type),
         generic_rechunker=True,
         s2_optimized=None,
-        s3_olci_optimized=None,
+        s3_optimized=None,
     )
     assert resolved == expected
 
@@ -349,14 +349,14 @@ def test_resolve_forced_pipeline_generic_rechunker(product_type: str, expected: 
     [(True, True, None), (True, None, True), (True, True, True)],
 )
 def test_resolve_forced_pipeline_rejects_generic_rechunker_with_other_forced(
-    generic_rechunker: bool | None, s2_optimized: bool | None, s3_olci_optimized: bool | None
+    generic_rechunker: bool | None, s2_optimized: bool | None, s3_optimized: bool | None
 ) -> None:
     with pytest.raises(ValueError, match="Only one of"):
         GeoZarrWriter._resolve_forced_pipeline(
             xr.DataTree(),
             generic_rechunker=generic_rechunker,
             s2_optimized=s2_optimized,
-            s3_olci_optimized=s3_olci_optimized,
+            s3_optimized=s3_optimized,
         )
 
 
@@ -365,7 +365,7 @@ def test_resolve_forced_pipeline_rejects_generic_rechunker_with_other_forced(
     [(False, None), (None, False), (False, False)],
 )
 def test_resolve_forced_pipeline_rejects_generic_rechunker_with_disabled_optimized(
-    s2_optimized: bool | None, s3_olci_optimized: bool | None
+    s2_optimized: bool | None, s3_optimized: bool | None
 ) -> None:
     """An explicit False would be silently ignored, since generic_rechunker still routes S2/OLCI."""
     with pytest.raises(ValueError, match="generic_rechunker=True cannot be combined"):
@@ -373,7 +373,7 @@ def test_resolve_forced_pipeline_rejects_generic_rechunker_with_disabled_optimiz
             _tree_with_product_type("S02MSIL2A"),
             generic_rechunker=True,
             s2_optimized=s2_optimized,
-            s3_olci_optimized=s3_olci_optimized,
+            s3_optimized=s3_optimized,
         )
 
 

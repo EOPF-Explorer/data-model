@@ -8,7 +8,7 @@ import xarray as xr
 
 from eopf_geozarr.cpm.routing import (
     looks_like_sentinel2,
-    looks_like_sentinel3_olci,
+    looks_like_sentinel3,
     product_type_of,
     select_pipeline,
 )
@@ -93,13 +93,13 @@ def test_looks_like_sentinel2_requires_all_native_resolutions() -> None:
 def test_looks_like_sentinel3_olci_structural_detection() -> None:
     """Structural detection looks for oa01_radiance as a measurements data variable."""
     tree = make_tree(with_olci_structure=True)
-    assert looks_like_sentinel3_olci(tree)
+    assert looks_like_sentinel3(tree)
     assert not looks_like_sentinel2(tree)
 
 
 def test_looks_like_sentinel3_olci_no_measurements_group() -> None:
     """A tree with no measurements group at all is not OLCI."""
-    assert not looks_like_sentinel3_olci(xr.DataTree())
+    assert not looks_like_sentinel3(xr.DataTree())
 
 
 def test_looks_like_sentinel3_olci_ignores_child_groups() -> None:
@@ -112,4 +112,4 @@ def test_looks_like_sentinel3_olci_ignores_child_groups() -> None:
     """
     tree = xr.DataTree()
     tree["measurements/oa01_radiance"] = xr.DataTree()
-    assert not looks_like_sentinel3_olci(tree)
+    assert not looks_like_sentinel3(tree)

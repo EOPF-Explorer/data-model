@@ -8,7 +8,7 @@ import rasterio.transform
 import xarray as xr
 import zarr_cm
 
-from eopf_geozarr.s3_olci_optimization.olci_multiscale import (
+from eopf_geozarr.s3_optimization.s3_multiscale import (
     decimate_swath,
     grid_spatial_attrs,
     reduce_swath,

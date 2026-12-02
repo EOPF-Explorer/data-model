@@ -31,7 +31,7 @@ import structlog
 import xarray as xr
 
 from eopf_geozarr.conversion.encoding_utils import find_fill_value
-from eopf_geozarr.s3_olci_optimization.olci_band_mapping import OLCI_L1_BANDS
+from eopf_geozarr.s3_optimization.olci_band_mapping import OLCI_L1_BANDS
 
 if TYPE_CHECKING:
     from collections.abc import Collection

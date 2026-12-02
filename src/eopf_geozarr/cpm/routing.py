@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Literal
 if TYPE_CHECKING:
     import xarray as xr
 
-PipelineName = Literal["s2-optimized", "s3-olci-optimized", "generic", "generic-rechunker"]
+PipelineName = Literal["s2-optimized", "s3-optimized", "generic", "generic-rechunker"]
 
 #: CPM product types routed to the Sentinel-2 optimized pipeline. Deliberately
 #: only the L1C/L2A imagery products: other MSI product types (S02MSIL0_,
@@ -31,7 +31,7 @@ S2_PRODUCT_TYPE_PREFIXES = ("S02MSIL1C", "S02MSIL2A")
 #: L1 EFR/ERR radiance products and the L2 LFR/LRR land products. All four
 #: keep their bands on the multiscales generated in  in ``measurements`` on the native swath grid; the
 #: bands averaged per product are in ``olci_band_mapping.OLCI_BANDS_BY_PRODUCT``.
-S3_OLCI_PRODUCT_TYPE_PREFIXES = ("S03OLCEFR", "S03OLCERR", "S03OLCLFR", "S03OLCLRR")
+S3_SLSTR_PRODUCT_TYPE_PREFIXES = ("S03OLCEFR", "S03OLCERR", "S03OLCLFR", "S03OLCLRR")
 
 #: Native Sentinel-2 resolution groups expected under measurements/reflectance.
 _S2_NATIVE_RESOLUTIONS = frozenset({"r10m", "r20m", "r60m"})
@@ -40,7 +40,7 @@ _S2_NATIVE_RESOLUTIONS = frozenset({"r10m", "r20m", "r60m"})
 #: structural marker for the fallback detector. Matches ``OLCI_MARKER_BANDS``
 #: in ``s3_olci_optimization.olci_band_mapping``, duplicated here (rather than
 #: imported) to keep this module import-light and independently testable.
-_OLCI_MARKER_BANDS = ("oa01_radiance", "gifapar")
+_S3_MARKER_BANDS = ("oa01_radiance", "gifapar", "s1_radiance_an", "lst")
 
 
 def product_type_of(dtree: xr.DataTree) -> str | None:
@@ -99,7 +99,7 @@ def looks_like_sentinel2(dtree: xr.DataTree) -> bool:
     return set(reflectance.children) >= _S2_NATIVE_RESOLUTIONS
 
 
-def looks_like_sentinel3_olci(dtree: xr.DataTree) -> bool:
+def looks_like_sentinel3(dtree: xr.DataTree) -> bool:
     """
     Report whether a DataTree looks like a Sentinel-3 OLCI L1 EFR/ERR or L2 LFR/LRR product.
 
@@ -121,14 +121,20 @@ def looks_like_sentinel3_olci(dtree: xr.DataTree) -> bool:
     -------
     bool
     """
+    _RBT_MARKER_GROUP = "anadir"
     product_type = product_type_of(dtree)
     if product_type is not None:
-        return product_type.startswith(S3_OLCI_PRODUCT_TYPE_PREFIXES)
+        return product_type.startswith(S3_SLSTR_PRODUCT_TYPE_PREFIXES)
 
     measurements = dtree.children.get("measurements")
     if measurements is None:
         return False
-    return any(band in measurements.data_vars for band in _OLCI_MARKER_BANDS)
+
+    # RBT case which has 'anadir' as child and no data_vars
+    data_vars = measurements.data_vars
+    if len(data_vars) == 0 and measurements[_RBT_MARKER_GROUP]:
+        return any(band in measurements[_RBT_MARKER_GROUP].data_vars for band in _S3_MARKER_BANDS)
+    return any(band in data_vars for band in _S3_MARKER_BANDS)
 
 
 def select_pipeline(
@@ -146,7 +152,7 @@ def select_pipeline(
     force : PipelineName, optional
         When given, short-circuits auto-detection and returns this pipeline
         unconditionally. None (default) auto-detects: Sentinel-2 first,
-        then Sentinel-3 OLCI, falling back to the generic pipeline.
+        then Sentinel-3, falling back to the generic pipeline.
 
     Returns
     -------
@@ -157,6 +163,6 @@ def select_pipeline(
         return force
     if looks_like_sentinel2(dtree):
         return "s2-optimized"
-    if looks_like_sentinel3_olci(dtree):
-        return "s3-olci-optimized"
+    if looks_like_sentinel3(dtree):
+        return "s3-optimized"
     return "generic"

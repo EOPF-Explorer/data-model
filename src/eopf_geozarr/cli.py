@@ -15,8 +15,8 @@ import structlog
 import xarray as xr
 
 from eopf_geozarr.s2_optimization.s2_converter import convert_s2_optimized, is_sentinel2_dataset
-from eopf_geozarr.s3_olci_optimization.olci_converter import (
-    convert_olci_optimized,
+from eopf_geozarr.s3_optimization.s3_converter import (
+    convert_s3_optimized,
     is_sentinel3_olci_dataset,
 )
 
@@ -270,7 +270,7 @@ def convert_command(args: argparse.Namespace) -> None:
                     "ignored on the auto-detect path",
                     ignored_options=ignored_cli_options,
                 )
-            dt_geozarr = convert_olci_optimized(
+            dt_geozarr = convert_s3_optimized(
                 dt_raw,
                 output_path=output_path,
             )
@@ -1517,7 +1517,7 @@ def convert_s3_olci_optimized_command(args: argparse.Namespace) -> None:
             "stays on the instrument grid."
         )
     dt_input = open_source_datatree(str(args.input_path), mask_and_scale=False)
-    convert_olci_optimized(
+    convert_s3_optimized(
         dt_input,
         output_path=args.output_path,
         enable_sharding=args.enable_sharding,
