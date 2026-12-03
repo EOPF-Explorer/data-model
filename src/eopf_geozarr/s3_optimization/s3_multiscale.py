@@ -210,7 +210,7 @@ def reduce_swath(
     spatial dimensions are passed through unchanged.
 
     Other Sentinel-3 products use the same reduction by passing their own *bands*,
-    e.g. ``["lst"]`` for SLSTR LST.
+    e.g. ``("lst",)`` for SLSTR LST (see ``s3_converter.S3_MS_BANDS_BY_PRODUCT``).
 
     Parameters
     ----------
@@ -224,8 +224,8 @@ def reduce_swath(
         The two spatial dimensions to reduce over.
     bands:
         Names of the band variables that get fill-aware block averaging;
-        see :data:`OLCI_BANDS_BY_PRODUCT` for the bands of each OLCI product type
-        (SLSTR LST uses ``["lst"]``).
+        see ``s3_converter.S3_MS_BANDS_BY_PRODUCT`` for the bands of each product
+        type (OLCI and SLSTR LST).
 
     Returns
     -------
@@ -243,7 +243,7 @@ def reduce_swath(
     if factor == 1:
         return ds
 
-    olci_band_set: frozenset[str] = frozenset(bands)
+    band_set: frozenset[str] = frozenset(bands)
     result_vars: dict[str, xr.DataArray] = {}
     result_coords: dict[str, xr.DataArray] = {}
 
@@ -296,7 +296,7 @@ def reduce_swath(
         # packing, so averaging raw packed values is exact.
         is_altitude: bool = str(var.attrs.get("standard_name") or name) == "altitude"
 
-        if (name in olci_band_set or is_altitude) and is_swath_2d:
+        if (name in band_set or is_altitude) and is_swath_2d:
             if var_dims != dims:
                 log.info("Transposing band to canonical spatial dim order", band=name)
                 var = var.transpose(*dims)

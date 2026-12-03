@@ -55,7 +55,7 @@ class S3MultiscaleSpec:
 OLCI_PRODUCTS: set[SType] = {SType.LFR, SType.LRR, SType.EFR, SType.ERR}
 SLSTR_PRODUCTS: set[SType] = {SType.RBT, SType.LST}
 
-# collection of direct-child bands for SType (all OLCI and SLSTR LST)
+# bands block-averaged into the `/measurements` multiscale levels, per product type (all OLCI and SLSTR LST)
 S3_MS_BANDS_BY_PRODUCT: dict[SType, tuple[str, ...] | tuple[str]] = OLCI_BANDS_BY_PRODUCT | {
     SType.LST: ("lst",)
 }
@@ -123,7 +123,7 @@ def s3_native_multiscales(
     """Sentinel-3 (OLCI and SLSTR LST) multiscales calculated on the native sensor grid.
 
     *bands* are the variables which will be block-averaged by `reduce_swath`, e.g.
-    ``OLCI_BANDS_BY_PRODUCT[product_type]`` for OLCI or ``["lst"]`` for SLSTR LST.
+    ``S3_MS_BANDS_BY_PRODUCT[product_type]`` (the OLCI bands, or ``("lst",)`` for SLSTR LST).
     """
 
     base_path, scale_levels = spec.base_path, spec.scale_levels
