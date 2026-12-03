@@ -1,7 +1,7 @@
 """Top-level Sentinel-3 -> GeoZarr conversion.
 
 Covers OLCI (L1 EFR/ERR, L2 LFR/LRR) and SLSTR (L1 RBT, L2 LST). Products listed in
-``RESOLUTION_LEVEL`` get a native-grid multiscale pyramid in ``/measurements``; RBT keeps
+``MULTISCALE_SPECS`` get a native-grid multiscale pyramid in ``/measurements``; RBT keeps
 its per-view ``/measurements/<view>`` groups without multiscales.
 """
 
@@ -37,19 +37,6 @@ if TYPE_CHECKING:
 
 log = structlog.get_logger()
 
-RESOLUTION_LEVEL: dict[SType, str] = {
-    # OLCI
-    SType.LFR: "FR",
-    SType.LRR: "RR",
-    SType.EFR: "FR",
-    SType.ERR: "RR",
-    # SLSTR
-    SType.LST: "RR",
-}
-
-OLCI_PRODUCTS: set[SType] = {SType.LFR, SType.LRR, SType.EFR, SType.ERR}
-SLSTR_PRODUCTS: set[SType] = {SType.RBT, SType.LST}
-
 
 @dataclass(frozen=True)
 class S3MultiscaleSpec:
@@ -65,15 +52,31 @@ class S3MultiscaleSpec:
         return f"r{self.scale_levels[0]}"
 
 
-S3_MULTISCALES: dict[str, S3MultiscaleSpec] = {
-    "FR": S3MultiscaleSpec(
-        base_path="/measurements",
-        scale_levels=(0, 1, 2, 3),
-    ),
-    "RR": S3MultiscaleSpec(
-        base_path="/measurements",
-        scale_levels=(0, 1, 2),
-    ),
+OLCI_PRODUCTS: set[SType] = {SType.LFR, SType.LRR, SType.EFR, SType.ERR}
+SLSTR_PRODUCTS: set[SType] = {SType.RBT, SType.LST}
+
+# collection of direct-child bands for SType (all OLCI and SLSTR LST)
+S3_MS_BANDS_BY_PRODUCT: dict[SType, tuple[str, ...] | tuple[str]] = OLCI_BANDS_BY_PRODUCT | {
+    SType.LST: ("lst",)
+}
+
+_FOUR_MS_LEVELS = S3MultiscaleSpec(
+    base_path="/measurements",
+    scale_levels=(0, 1, 2, 3),
+)
+_THREE_MS_LEVELS = S3MultiscaleSpec(
+    base_path="/measurements",
+    scale_levels=(0, 1, 2),
+)
+
+MULTISCALE_SPECS: dict[SType, S3MultiscaleSpec] = {
+    # OLCI
+    SType.LFR: _FOUR_MS_LEVELS,
+    SType.LRR: _THREE_MS_LEVELS,
+    SType.EFR: _FOUR_MS_LEVELS,
+    SType.ERR: _THREE_MS_LEVELS,
+    # SLSTR
+    SType.LST: _THREE_MS_LEVELS,
 }
 
 
@@ -240,8 +243,9 @@ def convert_s3_optimized(
 
     Supported product types are ``OLCI_PRODUCTS`` (EFR, ERR, LFR, LRR) and
     ``SLSTR_PRODUCTS`` (RBT, LST); any other type raises ``ValueError``. For the
-    types in ``RESOLUTION_LEVEL`` (all OLCI products and LST) the ``/measurements``
-    group is written as a native-grid multiscale pyramid (``r0``, ``r1``, ...);
+    types in ``MULTISCALE_SPECS`` (all OLCI products and LST) the ``/measurements``
+    group is written as a native-grid multiscale pyramid (``r0``, ``r1``, ...) of the
+    bands in ``S3_MS_BANDS_BY_PRODUCT``;
     all other groups, including every RBT group, are rechunked and copied as they are.
 
     Unlike `convert_s2_optimized` and `create_generic_geozarr_dataset`, there is
@@ -301,18 +305,16 @@ def convert_s3_optimized(
 
         is_measurement_group = group_path == "/measurements"
 
-        if is_measurement_group and product_type in RESOLUTION_LEVEL:
+        if is_measurement_group and product_type in MULTISCALE_SPECS:
             # select the multiscale spec: resolution-dependent for OLCI; for SLSTR only LST has one (RBT has none)
-            multiscale_spec = S3_MULTISCALES[RESOLUTION_LEVEL[product_type]]
+            multiscale_spec = MULTISCALE_SPECS[product_type]
 
             ms_measurement_processed_groups = s3_native_multiscales(
                 multiscale_spec,
                 base_resolution_dataset=dataset,
                 output_group=output_group,
                 spatial_chunk=spatial_chunk,
-                bands=OLCI_BANDS_BY_PRODUCT[product_type]
-                if product_type in OLCI_PRODUCTS
-                else ["lst"],
+                bands=S3_MS_BANDS_BY_PRODUCT[product_type],
                 enable_sharding=enable_sharding,
                 compression_level=compression_level,
             )
