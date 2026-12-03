@@ -31,7 +31,14 @@ S2_PRODUCT_TYPE_PREFIXES = ("S02MSIL1C", "S02MSIL2A")
 #: L1 EFR/ERR radiance products and the L2 LFR/LRR land products. All four
 #: keep their bands on the multiscales generated in  in ``measurements`` on the native swath grid; the
 #: bands averaged per product are in ``olci_band_mapping.OLCI_BANDS_BY_PRODUCT``.
-S3_PRODUCT_TYPE_PREFIXES = ("S03OLCEFR", "S03OLCERR", "S03OLCLFR", "S03OLCLRR")
+S3_PRODUCT_TYPE_PREFIXES = (
+    "S03OLCEFR",
+    "S03OLCERR",
+    "S03OLCLFR",
+    "S03OLCLRR",
+    "S03SLSLST",
+    "S03SLSRBT",
+)
 
 #: Native Sentinel-2 resolution groups expected under measurements/reflectance.
 _S2_NATIVE_RESOLUTIONS = frozenset({"r10m", "r20m", "r60m"})
@@ -41,7 +48,6 @@ _S2_NATIVE_RESOLUTIONS = frozenset({"r10m", "r20m", "r60m"})
 #: in ``s3_olci_optimization.olci_band_mapping``, duplicated here (rather than
 #: imported) to keep this module import-light and independently testable.
 _S3_MARKER_BANDS = ("oa01_radiance", "gifapar", "s1_radiance_an", "lst")
-
 _RBT_MARKER_GROUP = "anadir"
 
 
