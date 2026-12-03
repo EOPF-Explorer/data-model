@@ -33,13 +33,17 @@ if TYPE_CHECKING:
 log = structlog.get_logger()
 
 RESOLUTION_LEVEL: dict[SType, str] = {
+    # OLCI
     SType.LFR: "FR",
     SType.LRR: "RR",
     SType.EFR: "FR",
     SType.ERR: "RR",
+    # SLSTR
+    SType.LST: "RR",
 }
 
 OLCI_PRODUCTS: set[SType] = {SType.LFR, SType.LRR, SType.EFR, SType.ERR}
+SLSTR_PRODUCTS: set[SType] = {SType.RBT, SType.LST}
 
 
 @dataclass(frozen=True)
@@ -56,15 +60,16 @@ class S3MultiscaleSpec:
         return f"r{self.scale_levels[0]}"
 
 
-FR_REFLECTANCE_MULTISCALE = S3MultiscaleSpec(
-    base_path="/measurements",
-    scale_levels=(0, 1, 2, 3),
-)
-
-RR_REFLECTANCE_MULTISCALE = S3MultiscaleSpec(
-    base_path="/measurements",
-    scale_levels=(0, 1, 2),
-)
+S3_MULTISCALES: dict[str, S3MultiscaleSpec] = {
+    "FR": S3MultiscaleSpec(
+        base_path="/measurements",
+        scale_levels=(0, 1, 2, 3),
+    ),
+    "RR": S3MultiscaleSpec(
+        base_path="/measurements",
+        scale_levels=(0, 1, 2),
+    ),
+}
 
 
 def is_sentinel3_olci_dataset(group: zarr.Group) -> bool:
@@ -241,12 +246,12 @@ def convert_s3_optimized(
     output_group: zarr.Group = zarr.open_group(output_path)
 
     product_type = SType.from_datatree(dt_input)
-    if product_type is None or product_type not in OLCI_PRODUCTS:
+    if product_type is None or (
+        product_type not in OLCI_PRODUCTS and product_type not in SLSTR_PRODUCTS
+    ):
         raise ValueError(
-            f"Need to have a fitting `product_type` to match `OLCI_PRODUCTS`. Current `product_type`=={product_type}"
+            f"Need to have a fitting `product_type` to match `OLCI_PRODUCTS` or `SLSTR_PRODUCTS`. Current `product_type`=={product_type}"
         )
-
-    s3_resolution = RESOLUTION_LEVEL[product_type]
 
     # rechunk everything
     for group_path in dt_input.groups:
@@ -282,18 +287,21 @@ def convert_s3_optimized(
         log.info("Copying original group", group_path=group_path)
 
         dataset = utils._rechunk_ds(base_dataset, spatial_chunk)
-        is_measurement_group = group_path == "/measurements"
 
-        if is_measurement_group:
-            multiscale_spec = (
-                FR_REFLECTANCE_MULTISCALE if s3_resolution == "FR" else RR_REFLECTANCE_MULTISCALE
-            )
+        is_measurement_group = group_path == "/measurements"  # or "/measurements" in group_path
+
+        if is_measurement_group and product_type in RESOLUTION_LEVEL:
+            # select the appropiate multiscale spec -> for OLCI its resolution dependatna, SLSTR only has LST
+            multiscale_spec = S3_MULTISCALES[RESOLUTION_LEVEL[product_type]]
+
             ms_measurement_processed_groups = s3_native_multiscales(
                 multiscale_spec,
                 base_resolution_dataset=dataset,
                 output_group=output_group,
                 spatial_chunk=spatial_chunk,
-                bands=OLCI_BANDS_BY_PRODUCT[product_type],
+                bands=OLCI_BANDS_BY_PRODUCT[product_type]
+                if product_type in OLCI_PRODUCTS
+                else ["lst"],
                 enable_sharding=enable_sharding,
                 compression_level=compression_level,
             )
