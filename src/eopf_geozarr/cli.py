@@ -235,7 +235,9 @@ def convert_command(args: argparse.Namespace) -> None:
             )
             # convert_s3_optimized requires raw (non-mask-scaled) input:
             # packed bands (e.g. OLCI uint16 radiance) must keep CF scale_factor/
-            # add_offset and _FillValue in .attrs (see _clear_encoding / reduce_swath).
+            # add_offset and _FillValue in .attrs (see _clear_encoding / reduce_swath),
+            # and CF time variables (e.g. SLSTR conditions/time*) must stay stored
+            # integers with units/calendar in .attrs, as in the CPM in-memory tree.
             # The tree above was opened with CF decoding on for detection and
             # the generic path, so close it and re-open raw, matching
             # convert_s3_optimized_command.
@@ -244,6 +246,7 @@ def convert_command(args: argparse.Namespace) -> None:
                 str(input_path),
                 storage_options=storage_options,
                 mask_and_scale=False,
+                decode_times=False,
             )
             # Only forward options the S3 converter actually applies;
             # enable_sharding / spatial_chunk are accepted by
@@ -1518,7 +1521,7 @@ def convert_s3_optimized_command(args: argparse.Namespace) -> None:
             "--output-grid is not available for Sentinel-3 at this time: the product "
             "stays on the instrument grid."
         )
-    dt_input = open_source_datatree(str(args.input_path), mask_and_scale=False)
+    dt_input = open_source_datatree(str(args.input_path), mask_and_scale=False, decode_times=False)
     convert_s3_optimized(
         dt_input,
         output_path=args.output_path,
