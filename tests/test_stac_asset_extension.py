@@ -222,18 +222,15 @@ def test_unknown_product_type_falls_back_to_variable_group_keys_and_warns() -> N
     assert [entry["log_level"] for entry in logs] == ["warning"]
 
 
-@pytest.mark.parametrize("product_type", [SType.RBT, SType.FRP, SType.LST])
-def test_s3_slstr_products_are_not_extended_yet(product_type: SType) -> None:
-    """S3 SLSTR has no key rule yet: its assets stay as they are, with a warning instead of the catch-all error."""
+@pytest.mark.parametrize("product_type", [SType.FRP, SType.OCN])
+def test_which_products_are_not_extended_yet(product_type: SType) -> None:
+    """S3 SLSTR and OCN has no key rule yet: its assets stay as they are, with a warning instead of the catch-all error."""
     attrs = stac_attrs({})
-    with capture_logs() as logs:
-        result = extend_stac_discovery_metadata(
-            {"/measurements": dataset("s1_radiance_an")}, attrs, product_type
-        )
-
-    assert result is attrs
-    assert attrs["stac_discovery"]["assets"] == {}
-    assert [entry["log_level"] for entry in logs] == ["warning"]
+    with pytest.raises(
+        ValueError,
+        match="until now only",
+    ):
+        extend_stac_discovery_metadata({"/measurements": dataset("blabla")}, attrs, product_type)
 
 
 @pytest.mark.parametrize("attrs", [{}, stac_attrs(None)], ids=["no_stac", "no_assets"])

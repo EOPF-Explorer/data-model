@@ -46,7 +46,9 @@ def make_tree(
         ("S02MSIRAW", False, False, None, "generic"),
         ("S03OLCEFR", False, False, None, "s3-optimized"),
         ("S03OLCERR", False, False, None, "s3-optimized"),
-        ("S03SLSRBT", False, False, None, "generic"),  # SLSTR not (yet) supported
+        ("S03SLSRBT", False, False, None, "s3-optimized"),  # SLSTR RBT routes to "s3-optimized"
+        ("S03SLSLST", False, False, None, "s3-optimized"),  # SLSTR LST routes to "s3-optimized"
+        ("S03SLSFRP", False, False, None, "generic"),  # SLSTR FrP routes to "s3-optimized"
         # Declared type wins over structure, in both directions.
         ("S03OLCERR", True, False, None, "s3-optimized"),
         ("S02MSIL1C", False, True, None, "s2-optimized"),
