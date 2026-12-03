@@ -1182,7 +1182,7 @@ def extend_stac_discovery_metadata(
                     asset_key = f"{var_name}_{resolution}"
 
                 # GRD specific catch
-                elif product_type == SType.GRD or product_type == SType.OCN:
+                elif product_type == SType.GRD:
                     asset_key = str(var_name)
 
                 # SLC specific parsing
@@ -1209,7 +1209,7 @@ def extend_stac_discovery_metadata(
                 else:
                     # not reached, but kept in place as sepcific tests catch that behaviour and a changing `SType` behaviour might make it relevant
                     raise ValueError(
-                        "until now only `L2A`, `L1C`, `GRD`, `OCN`, `SLC`, `EFR`, `ERR`, `LFR`, `LRR`, `RBT` and `LST` are supported."
+                        "until now only `L2A`, `L1C`, `GRD`, `SLC`, `EFR`, `ERR`, `LFR`, `LRR`, `RBT` and `LST` are supported."
                     )
 
                 candidates[href] = asset_key
