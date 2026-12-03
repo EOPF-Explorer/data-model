@@ -28,6 +28,12 @@ v3_s3_olc_efr_example_json_paths = tuple(
 v3_s3_olc_err_example_json_paths = tuple(
     pathlib.Path("tests/_test_data/v3_s3_examples").glob("*_OL_1_ERR_*.json")
 )
+v3_s3_sls_lst_example_json_paths = tuple(
+    pathlib.Path("tests/_test_data/v3_s3_examples").glob("*_SL_2_LST_*.json")
+)
+v3_s3_sls_rbt_example_json_paths = tuple(
+    pathlib.Path("tests/_test_data/v3_s3_examples").glob("*_SL_1_RBT_*.json")
+)
 s1_rtc_example_json_paths = tuple(pathlib.Path("tests/_test_data/s1_rtc_examples").glob("*.json"))
 
 
@@ -89,6 +95,22 @@ def s3_olci_err_v3_group_example(
     request: pytest.FixtureRequest, tmp_path: pathlib.Path
 ) -> pathlib.Path:
     """Path to a Zarr V3 group with the layout of a Sentinel-3 OLCI L1 ERR product."""
+    return create_zarrv3_group_from_json(request.param, tmp_path)
+
+
+@pytest.fixture(params=v3_s3_sls_lst_example_json_paths, ids=get_stem)
+def s3_slstr_lst_v3_group_example(
+    request: pytest.FixtureRequest, tmp_path: pathlib.Path
+) -> pathlib.Path:
+    """Path to a Zarr V3 group with the layout of a Sentinel-3 SLSTR L2 LST product."""
+    return create_zarrv3_group_from_json(request.param, tmp_path)
+
+
+@pytest.fixture(params=v3_s3_sls_rbt_example_json_paths, ids=get_stem)
+def s3_slstr_rbt_v3_group_example(
+    request: pytest.FixtureRequest, tmp_path: pathlib.Path
+) -> pathlib.Path:
+    """Path to a Zarr V3 group with the layout of a Sentinel-3 SLSTR L1 RBT product."""
     return create_zarrv3_group_from_json(request.param, tmp_path)
 
 

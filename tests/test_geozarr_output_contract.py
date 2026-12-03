@@ -36,7 +36,7 @@ from eopf_geozarr.conversion import create_geozarr_dataset
 from eopf_geozarr.s3_optimization.s3_converter import convert_s3_optimized
 
 from .test_integration_sentinel1 import MockSentinel1L1GRDBuilder
-from .test_olci_integration import _make_minimal_olci_efr_datatree, _make_minimal_olci_err_datatree
+from .test_s3_integration import _make_minimal_olci_efr_datatree, _make_minimal_olci_err_datatree
 
 if TYPE_CHECKING:
     import pathlib
