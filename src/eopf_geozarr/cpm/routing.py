@@ -31,7 +31,7 @@ S2_PRODUCT_TYPE_PREFIXES = ("S02MSIL1C", "S02MSIL2A")
 #: L1 EFR/ERR radiance products and the L2 LFR/LRR land products. All four
 #: keep their bands on the multiscales generated in  in ``measurements`` on the native swath grid; the
 #: bands averaged per product are in ``olci_band_mapping.OLCI_BANDS_BY_PRODUCT``.
-S3_SLSTR_PRODUCT_TYPE_PREFIXES = ("S03OLCEFR", "S03OLCERR", "S03OLCLFR", "S03OLCLRR")
+S3_PRODUCT_TYPE_PREFIXES = ("S03OLCEFR", "S03OLCERR", "S03OLCLFR", "S03OLCLRR")
 
 #: Native Sentinel-2 resolution groups expected under measurements/reflectance.
 _S2_NATIVE_RESOLUTIONS = frozenset({"r10m", "r20m", "r60m"})
@@ -41,6 +41,8 @@ _S2_NATIVE_RESOLUTIONS = frozenset({"r10m", "r20m", "r60m"})
 #: in ``s3_olci_optimization.olci_band_mapping``, duplicated here (rather than
 #: imported) to keep this module import-light and independently testable.
 _S3_MARKER_BANDS = ("oa01_radiance", "gifapar", "s1_radiance_an", "lst")
+
+_RBT_MARKER_GROUP = "anadir"
 
 
 def product_type_of(dtree: xr.DataTree) -> str | None:
@@ -121,10 +123,9 @@ def looks_like_sentinel3(dtree: xr.DataTree) -> bool:
     -------
     bool
     """
-    _RBT_MARKER_GROUP = "anadir"
     product_type = product_type_of(dtree)
     if product_type is not None:
-        return product_type.startswith(S3_SLSTR_PRODUCT_TYPE_PREFIXES)
+        return product_type.startswith(S3_PRODUCT_TYPE_PREFIXES)
 
     measurements = dtree.children.get("measurements")
     if measurements is None:
@@ -132,8 +133,9 @@ def looks_like_sentinel3(dtree: xr.DataTree) -> bool:
 
     # RBT case which has 'anadir' as child and no data_vars
     data_vars = measurements.data_vars
-    if len(data_vars) == 0 and measurements[_RBT_MARKER_GROUP]:
-        return any(band in measurements[_RBT_MARKER_GROUP].data_vars for band in _S3_MARKER_BANDS)
+    rbt_group = measurements.children.get(_RBT_MARKER_GROUP)
+    if len(data_vars) == 0 and rbt_group is not None:
+        return any(band in rbt_group.data_vars for band in _S3_MARKER_BANDS)
     return any(band in data_vars for band in _S3_MARKER_BANDS)
 
 

@@ -88,7 +88,7 @@ def converter_spy(monkeypatch: pytest.MonkeyPatch) -> dict[str, dict[str, Any]]:
 
     monkeypatch.setattr(cli, "convert_s2_optimized", fake_s2)
     monkeypatch.setattr(cli, "create_geozarr_dataset", fake_generic)
-    monkeypatch.setattr(cli, "convert_olci_optimized", fake_olci)
+    monkeypatch.setattr(cli, "convert_s3_optimized", fake_olci)
     return calls
 
 

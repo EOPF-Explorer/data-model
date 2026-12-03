@@ -166,22 +166,22 @@ def test_write_olci_err_end_to_end(tmp_path: pathlib.Path) -> None:
 
 
 def test_write_olci_efr_forced_pipeline(tmp_path: pathlib.Path) -> None:
-    """s3_olci_optimized=True selects the OLCI pipeline explicitly."""
+    """s3_optimized=True selects the OLCI pipeline explicitly."""
     dtree = _make_minimal_olci_efr_datatree(raw=True)
     target = tmp_path / "output.zarr"
 
-    write_datatree(dtree, target, engine=ENGINE_NAME, s3_olci_optimized=True)
+    write_datatree(dtree, target, engine=ENGINE_NAME, s3_optimized=True)
 
     root = zarr.open_group(str(target), mode="r")
     assert "r0" in root["measurements"]
 
 
 def test_write_olci_err_forced_pipeline(tmp_path: pathlib.Path) -> None:
-    """s3_olci_optimized=True selects the OLCI pipeline explicitly."""
+    """s3_optimized=True selects the OLCI pipeline explicitly."""
     dtree = _make_minimal_olci_err_datatree(raw=True)
     target = tmp_path / "output.zarr"
 
-    write_datatree(dtree, target, engine=ENGINE_NAME, s3_olci_optimized=True)
+    write_datatree(dtree, target, engine=ENGINE_NAME, s3_optimized=True)
 
     root = zarr.open_group(str(target), mode="r")
     assert "r0" in root["measurements"]
@@ -193,27 +193,27 @@ def test_write_olci_rejects_scale_offset_codec(tmp_path: pathlib.Path) -> None:
     dtree = _make_minimal_olci_err_datatree(raw=False)
     with pytest.raises(NotImplementedError, match="scale_offset_codec"):
         write_datatree(
-            dtree, target, engine=ENGINE_NAME, s3_olci_optimized=True, scale_offset_codec=True
+            dtree, target, engine=ENGINE_NAME, s3_optimized=True, scale_offset_codec=True
         )
     assert not target.exists()
 
 
 def test_write_rejects_both_s2_and_olci_forced(tmp_path: pathlib.Path) -> None:
-    """s2_optimized=True and s3_olci_optimized=True together is a usage error."""
+    """s2_optimized=True and s3_optimized=True together is a usage error."""
     with pytest.raises(
         ValueError,
-        match="Only one of s2_optimized, s3_olci_optimized and generic_rechunker",
+        match="Only one of s2_optimized, s3_optimized and generic_rechunker",
     ):
         GeoZarrWriter().write(
             xr.DataTree(),
             tmp_path / "out.zarr",
             s2_optimized=True,
-            s3_olci_optimized=True,
+            s3_optimized=True,
         )
 
 
 def test_resolve_forced_pipeline_olci_suppressed_without_s2_structure() -> None:
-    """s3_olci_optimized=False on an OLCI-only tree falls back to generic (no S2 shape)."""
+    """s3_optimized=False on an OLCI-only tree falls back to generic (no S2 shape)."""
     tree = xr.DataTree()
     tree.attrs = {"stac_discovery": {"properties": {"product:type": "S03OLCEFR"}}}
     resolved = GeoZarrWriter._resolve_forced_pipeline(
@@ -226,7 +226,7 @@ def test_resolve_forced_pipeline_olci_suppressed_without_s2_structure() -> None:
 
 
 def test_resolve_forced_pipeline_olci_suppressed_with_s2_structure() -> None:
-    """s3_olci_optimized=False falls back to s2-optimized when the tree also has S2 shape.
+    """s3_optimized=False falls back to s2-optimized when the tree also has S2 shape.
 
     Contrived (a real product would not carry both structures at once), but
     exercises the branch directly: with no declared product:type, structural
@@ -329,7 +329,7 @@ def _tree_with_product_type(product_type: str) -> xr.DataTree:
     ("product_type", "expected"),
     [
         ("S02MSIL2A", "s2-optimized"),
-        ("S03OLCEFR", "s3-olci-optimized"),
+        ("S03OLCEFR", "s3-optimized"),
         ("S01SIWSLC", "generic-rechunker"),
     ],
 )
@@ -345,7 +345,7 @@ def test_resolve_forced_pipeline_generic_rechunker(product_type: str, expected: 
 
 
 @pytest.mark.parametrize(
-    ("generic_rechunker", "s2_optimized", "s3_olci_optimized"),
+    ("generic_rechunker", "s2_optimized", "s3_optimized"),
     [(True, True, None), (True, None, True), (True, True, True)],
 )
 def test_resolve_forced_pipeline_rejects_generic_rechunker_with_other_forced(
@@ -361,7 +361,7 @@ def test_resolve_forced_pipeline_rejects_generic_rechunker_with_other_forced(
 
 
 @pytest.mark.parametrize(
-    ("s2_optimized", "s3_olci_optimized"),
+    ("s2_optimized", "s3_optimized"),
     [(False, None), (None, False), (False, False)],
 )
 def test_resolve_forced_pipeline_rejects_generic_rechunker_with_disabled_optimized(
