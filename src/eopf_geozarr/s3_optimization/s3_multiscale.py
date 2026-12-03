@@ -1,4 +1,4 @@
-"""Multiscale (overview) generation for OLCI data.
+"""Multiscale (overview) generation for Sentinel-3 swath data (OLCI, SLSTR LST).
 
 Both reduction strategies operate over a configurable pair of spatial
 dimensions (default the raw-swath ``(rows, columns)``; the converter's
@@ -209,7 +209,8 @@ def reduce_swath(
     are decimated by trimmed stride; variables that do not span the *dims*
     spatial dimensions are passed through unchanged.
 
-    This fucntion can easily be extended by providing addtional `bands` to allow SLSTR multiscale computation.
+    Other Sentinel-3 products use the same reduction by passing their own *bands*,
+    e.g. ``["lst"]`` for SLSTR LST.
 
     Parameters
     ----------
@@ -223,7 +224,8 @@ def reduce_swath(
         The two spatial dimensions to reduce over.
     bands:
         Names of the band variables that get fill-aware block averaging;
-        see :data:`OLCI_BANDS_BY_PRODUCT` for the bands of each product type.
+        see :data:`OLCI_BANDS_BY_PRODUCT` for the bands of each OLCI product type
+        (SLSTR LST uses ``["lst"]``).
 
     Returns
     -------

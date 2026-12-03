@@ -85,7 +85,7 @@ class GeoZarrWriter(EOWriter):
     CPM writer producing the GeoZarr layout defined by eopf-geozarr.
 
     The writer routes to the Sentinel-2 optimized pipeline (flat sibling
-    ``r{N}m`` multiscale groups), the Sentinel-3 OLCI optimized pipeline
+    ``r{N}m`` multiscale groups), the Sentinel-3 (OLCI, SLSTR) optimized pipeline
     (flat sibling ``r0``/``r2``/``r4``/... multiscale groups), or the generic
     pipeline (nested ``r{2**N}`` overview groups) based on the product's
     declared ``product:type``; see
@@ -150,8 +150,8 @@ class GeoZarrWriter(EOWriter):
             staged-output path injects ``compute=True`` when a remote Dask
             client is active; ``compute=False`` (lazy write) is not supported.
         generic_rechunker
-            Route non-S2/non-OLCI products to the generic rechunking pipeline
-            (True); S2 and OLCI products still go to their optimized pipelines.
+            Route non-S2/non-S3 products to the generic rechunking pipeline
+            (True); S2 and S3 products still go to their optimized pipelines.
             None or False leaves pipeline auto-detection unchanged. Mutually
             exclusive with ``s2_optimized=True`` and ``s3_optimized=True``.
         s2_optimized
@@ -159,11 +159,11 @@ class GeoZarrWriter(EOWriter):
             pipeline; None auto-detects from the product type. Mutually
             exclusive with ``s3_optimized=True`` and ``generic_rechunker=True``.
         s3_optimized
-            Force (True) or suppress (False) the Sentinel-3 OLCI optimized
+            Force (True) or suppress (False) the Sentinel-3 (OLCI, SLSTR) optimized
             pipeline; None auto-detects from the product type. Mutually
             exclusive with ``s2_optimized=True`` and ``generic_rechunker=True``.
         spatial_chunk
-            Spatial chunk size; defaults to 256 (S2 optimized), 1024 (OLCI
+            Spatial chunk size; defaults to 256 (S2 optimized), 1024 (S3
             optimized), 4096 (generic), or 1024 (generic rechunker).
         enable_sharding
             Enable Zarr v3 sharding for spatial dimensions.
@@ -184,7 +184,7 @@ class GeoZarrWriter(EOWriter):
         compression_level
             S2 optimized pipeline only: blosc-zstd compression level.
         scale_offset_codec
-            S2 optimized and generic-rechunker pipelines only (the OLCI
+            S2 optimized and generic-rechunker pipelines only (the S3
             pipeline raises ``NotImplementedError``): pack reflectance with the Zarr
             ``scale_offset`` + ``cast_value`` codecs. By default it is written
             as in the ESA product: source integers with CF
@@ -196,9 +196,10 @@ class GeoZarrWriter(EOWriter):
         validate_output
             S2 optimized pipeline only: run output validation after writing.
         output_grid
-            OLCI optimized pipeline only: ``"native"`` (default) preserves
-            the instrument swath geometry; any other value is a CRS string
-            (e.g. ``"EPSG:4326"``) to warp onto a regular grid.
+            S3 optimized pipeline only: ``"native"`` (default) preserves
+            the instrument swath geometry. Any other value is a CRS string
+            (e.g. ``"EPSG:4326"``) to warp onto a regular grid, which the S3
+            pipeline does not support yet (it raises ``NotImplementedError``).
         kwargs
             No other options are supported; unknown keys raise
             ``NotImplementedError``.
@@ -245,13 +246,13 @@ class GeoZarrWriter(EOWriter):
         )
         if selected_pipeline == "s3-optimized" and scale_offset_codec:
             raise NotImplementedError(
-                "scale_offset_codec=True is not supported for Sentinel-3 OLCI: its packed "
+                "scale_offset_codec=True is not supported for Sentinel-3: its packed "
                 "int32/uint32 variables (lat/lon, geometry angles) do not round-trip through "
                 "the float32 decoding of the scale_offset codecs. Use the CF layout (default)."
             )
         if selected_pipeline == "s3-optimized" and output_grid != "native":
             raise NotImplementedError(
-                "output_grid is not available for Sentinel-3 OLCI at this time: the product "
+                "output_grid is not available for Sentinel-3 at this time: the product "
                 "stays on the instrument grid. Use output_grid='native' (default)."
             )
         if selected_pipeline == "generic" and groups is None:
@@ -402,7 +403,7 @@ class GeoZarrWriter(EOWriter):
         Translate the ``s2_optimized``/``s3_optimized``/ ``generic_rechunker``
         flags into a single ``force`` value for :func:`select_pipeline`.
 
-        Returns None (full auto-detection, S2 then OLCI then generic) unless
+        Returns None (full auto-detection, S2 then S3 then generic) unless
         one of the flags pins the outcome:
 
         - ``generic_rechunker`` forces the ``generic_rechunker`` pipeline IF the product is not
@@ -412,7 +413,7 @@ class GeoZarrWriter(EOWriter):
         - ``s2_optimized=True`` or ``s3_optimized=True`` or ``generic_rechunker`` forces that
           pipeline (the three cannot all be True).
         - ``s2_optimized=False`` forces the generic pipeline, matching the
-          pre-OLCI behavior of this flag exactly.
+          pre-S3 behavior of this flag exactly.
         - ``s3_optimized=False`` only has an effect when the product
           would otherwise auto-detect as S3: it falls back to the
           S2-vs-generic decision instead, leaving S2 auto-detection intact.
@@ -422,11 +423,11 @@ class GeoZarrWriter(EOWriter):
                 "Only one of s2_optimized, s3_optimized and generic_rechunker may be True.",
             )
         if generic_rechunker is True and (s2_optimized is False or s3_optimized is False):
-            # generic_rechunker still routes S2/OLCI products to their optimized
+            # generic_rechunker still routes S2/S3 products to their optimized
             # pipelines, so an explicit False on either flag would be silently ignored.
             raise ValueError(
                 "generic_rechunker=True cannot be combined with s2_optimized=False or "
-                "s3_optimized=False: S2/OLCI products are still routed to their "
+                "s3_optimized=False: S2/S3 products are still routed to their "
                 "optimized pipelines. Pass only s2_optimized=False/s3_optimized=False "
                 "to force the generic pipeline.",
             )
@@ -529,8 +530,7 @@ def get_cli_command() -> click.Command:
         type=int,
         default=256,
         help=(
-            "Generic and S3 OLCI optimized pipelines: minimum dimension of the coarsest "
-            "overview level."
+            "Generic and S3 optimized pipelines: minimum dimension of the coarsest overview level."
         ),
     )
     @click.option(
@@ -541,19 +541,19 @@ def get_cli_command() -> click.Command:
     @click.option(
         "--no-s3-optimized",
         is_flag=True,
-        help="Fall back to Sentinel-2/generic auto-detection for Sentinel-3 OLCI inputs.",
+        help="Fall back to Sentinel-2/generic auto-detection for Sentinel-3 (OLCI, SLSTR) inputs.",
     )
     @click.option(
         "--generic-rechunker",
         is_flag=True,
-        help="Fall back to Generic Rechunker processing. Automatically triggers Sentinel-2/3 OLCI detection scripts and routes through to optimized converters.",
+        help="Fall back to Generic Rechunker processing. Automatically triggers Sentinel-2/3 detection scripts and routes through to optimized converters.",
     )
     @click.option(
         "--output-grid",
         type=str,
         default="native",
         help=(
-            "S3 OLCI optimized pipeline: 'native' (default) preserves the instrument swath "
+            "S3 optimized pipeline: 'native' (default) preserves the instrument swath "
             "geometry; any other value is a CRS string (e.g. 'EPSG:4326') to warp onto."
         ),
     )

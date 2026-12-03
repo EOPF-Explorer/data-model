@@ -224,7 +224,11 @@ def test_unknown_product_type_falls_back_to_variable_group_keys_and_warns() -> N
 
 @pytest.mark.parametrize("product_type", [SType.FRP, SType.OCN])
 def test_which_products_are_not_extended_yet(product_type: SType) -> None:
-    """S3 SLSTR and OCN has no key rule yet: its assets stay as they are, with a warning instead of the catch-all error."""
+    """S3 SLSTR FRP and S1 OCN have no asset key rule: they reach the catch-all branch and raise `ValueError`.
+
+    In normal use they never get here, because `product_type_of` already rejects them as
+    `UNSUPPORTED_PRODUCT_TYPES`.
+    """
     attrs = stac_attrs({})
     with pytest.raises(
         ValueError,

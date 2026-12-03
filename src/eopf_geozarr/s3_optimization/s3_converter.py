@@ -1,4 +1,9 @@
-"""Top-level Sentinel-3 OLCI (L1 EFR/ERR, L2 LFR/LRR) -> GeoZarr conversion."""
+"""Top-level Sentinel-3 -> GeoZarr conversion.
+
+Covers OLCI (L1 EFR/ERR, L2 LFR/LRR) and SLSTR (L1 RBT, L2 LST). Products listed in
+``RESOLUTION_LEVEL`` get a native-grid multiscale pyramid in ``/measurements``; RBT keeps
+its per-view ``/measurements/<view>`` groups without multiscales.
+"""
 
 from __future__ import annotations
 
@@ -112,10 +117,10 @@ def s3_native_multiscales(
     enable_sharding: bool = True,
     compression_level: int = 3,
 ) -> dict[str, Any]:
-    """OLCI multiscales calculated on the native sensor grid.
+    """Sentinel-3 (OLCI and SLSTR LST) multiscales calculated on the native sensor grid.
 
     *bands* are the variables which will be block-averaged by `reduce_swath`, e.g.
-    ``OLCI_BANDS_BY_PRODUCT[product_type]`` -> pre-defined set of band names
+    ``OLCI_BANDS_BY_PRODUCT[product_type]`` for OLCI or ``["lst"]`` for SLSTR LST.
     """
 
     base_path, scale_levels = spec.base_path, spec.scale_levels
@@ -231,12 +236,18 @@ def convert_s3_optimized(
     spatial_chunk: int = 1024,
     compression_level: int = 3,
 ) -> xr.DataTree:
-    """Convert a Sentinel-3 OLCI DataTree to an optimized GeoZarr store.
+    """Convert a Sentinel-3 OLCI or SLSTR DataTree to an optimized GeoZarr store.
+
+    Supported product types are ``OLCI_PRODUCTS`` (EFR, ERR, LFR, LRR) and
+    ``SLSTR_PRODUCTS`` (RBT, LST); any other type raises ``ValueError``. For the
+    types in ``RESOLUTION_LEVEL`` (all OLCI products and LST) the ``/measurements``
+    group is written as a native-grid multiscale pyramid (``r0``, ``r1``, ...);
+    all other groups, including every RBT group, are rechunked and copied as they are.
 
     Unlike `convert_s2_optimized` and `create_generic_geozarr_dataset`, there is
     no ``scale_offset_codec`` option: the packed int32/uint32 variables (lat/lon,
     geometry angles) do not round-trip through the float32 decoding of the
-    scale_offset codecs, so OLCI is always written in the CF layout. The CPM
+    scale_offset codecs, so Sentinel-3 is always written in the CF layout. The CPM
     writer (`eopf_geozarr.cpm.writer`) rejects ``scale_offset_codec=True`` for
     this pipeline.
     """
@@ -288,10 +299,10 @@ def convert_s3_optimized(
 
         dataset = utils._rechunk_ds(base_dataset, spatial_chunk)
 
-        is_measurement_group = group_path == "/measurements"  # or "/measurements" in group_path
+        is_measurement_group = group_path == "/measurements"
 
         if is_measurement_group and product_type in RESOLUTION_LEVEL:
-            # select the appropiate multiscale spec -> for OLCI its resolution dependatna, SLSTR only has LST
+            # select the multiscale spec: resolution-dependent for OLCI; for SLSTR only LST has one (RBT has none)
             multiscale_spec = S3_MULTISCALES[RESOLUTION_LEVEL[product_type]]
 
             ms_measurement_processed_groups = s3_native_multiscales(

@@ -1,1 +1,1 @@
-"""Sentinel-3 OLCI L1 EFR optimization (GeoZarr export)."""
+"""Sentinel-3 OLCI and SLSTR optimization (GeoZarr export)."""
