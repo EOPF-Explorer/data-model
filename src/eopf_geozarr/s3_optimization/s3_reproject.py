@@ -1,10 +1,16 @@
 """Reprojection of OLCI swath measurements to a regular grid.
 
+OLCI only: SLSTR (RBT, LST) is not covered by this module.
+
 OLCI L1 EFR is a curvilinear swath geolocated by dense per-pixel 2-D
 latitude/longitude arrays.  Generic GeoZarr readers (titiler, rioxarray)
-require a regular grid with an affine transform and a declared CRS, so the
-converter warps the swath once at native resolution using rasterio's
+require a regular grid with an affine transform and a declared CRS, so
+:func:`reproject_olci` warps the swath once at native resolution using rasterio's
 geolocation-array support (``src_geoloc_array``, rasterio >= 1.4).
+
+Not wired into :func:`eopf_geozarr.s3_optimization.s3_converter.convert_s3_optimized`
+yet: the Sentinel-3 pipeline only writes the native grid, and an ``output_grid``
+other than ``"native"`` raises ``NotImplementedError`` in the CLI and the CPM writer.
 """
 
 from __future__ import annotations

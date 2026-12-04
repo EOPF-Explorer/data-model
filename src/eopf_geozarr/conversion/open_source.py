@@ -27,6 +27,7 @@ def open_source_datatree(
     cache_dir: str | None = None,
     engine: str = "zarr",
     mask_and_scale: bool = True,
+    decode_times: bool = True,
 ) -> xr.DataTree:
     """Open a source datatree with dask chunks matching the native zarr chunks.
 
@@ -50,7 +51,15 @@ def open_source_datatree(
     mask_and_scale : bool
         Forwarded to ``xr.open_datatree``. Pass ``False`` to keep variables
         packed (e.g. uint16 with CF scale_factor/add_offset in ``.attrs``)
-        instead of CF-decoding to floats, as the OLCI converter requires.
+        instead of CF-decoding to floats, as the S3 converter requires.
+    decode_times : bool
+        Forwarded to ``xr.open_datatree`` as both ``decode_times`` and
+        ``decode_timedelta``. Pass ``False`` to keep CF time variables (e.g. the
+        SLSTR ``conditions/time*`` groups) as stored integers with their
+        ``units``/``calendar`` in ``.attrs``, as the CPM in-memory tree has them;
+        the S3 converter then copies them through unchanged. Decoded, their
+        ``units``/``calendar`` move into ``.encoding``, which the converter does not
+        forward, so writing them fails.
 
     Returns
     -------
@@ -67,6 +76,8 @@ def open_source_datatree(
             chunks={},
             storage_options=storage_options,
             mask_and_scale=mask_and_scale,
+            decode_times=decode_times,
+            decode_timedelta=decode_times,
         )
     # Imported lazily: CacheStore is zarr's experimental API, so a relocation
     # in a future zarr release must not break importing this package.
@@ -98,4 +109,6 @@ def open_source_datatree(
         engine=engine,
         chunks={},
         mask_and_scale=mask_and_scale,
+        decode_times=decode_times,
+        decode_timedelta=decode_times,
     )

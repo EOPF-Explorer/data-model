@@ -15,10 +15,7 @@ import structlog
 import xarray as xr
 
 from eopf_geozarr.s2_optimization.s2_converter import convert_s2_optimized, is_sentinel2_dataset
-from eopf_geozarr.s3_olci_optimization.olci_converter import (
-    convert_olci_optimized,
-    is_sentinel3_olci_dataset,
-)
+from eopf_geozarr.s3_optimization.s3_converter import convert_s3_optimized
 
 from . import __version__, create_geozarr_dataset
 from .conversion.fs_utils import (
@@ -29,6 +26,7 @@ from .conversion.fs_utils import (
 )
 from .conversion.geozarr import get_zarr_group
 from .conversion.open_source import open_source_datatree
+from .cpm.routing import looks_like_sentinel3, product_type_of
 
 if TYPE_CHECKING:
     from dask.distributed import Client
@@ -36,7 +34,7 @@ if TYPE_CHECKING:
 log = structlog.get_logger()
 
 # Default for convert's --spatial-chunk; shared between the parser definition
-# and the OLCI auto-detect path's ignored-options check.
+# and the S3 auto-detect path's ignored-options check.
 CONVERT_SPATIAL_CHUNK_DEFAULT = 4096
 
 # Suppress xarray FutureWarning about timedelta decoding
@@ -111,22 +109,15 @@ def _is_sentinel2_input(dt: xr.DataTree) -> bool:
         return False
 
 
-def _is_sentinel3_olci_input(dt: xr.DataTree) -> bool:
-    """Best-effort Sentinel-3 OLCI detection that never breaks the generic path.
+def _is_sentinel3_input(dt: xr.DataTree) -> bool:
+    """Sentinel-3 detection (OLCI EFR/ERR/LFR/LRR, SLSTR RBT/LST), shared with the CPM writer.
 
-    ``is_sentinel3_olci_dataset`` validates structurally against a Zarr v2 model
-    and can raise on unrelated inputs; any failure simply means "not a recognised
-    OLCI product", so fall back to the generic converter.
-
-    Detection is intentionally conservative (strict structural validation), so
-    near-miss OLCI products fall through to the generic path; the explicit
-    ``convert-s3-olci-optimized`` subcommand bypasses detection entirely.
+    Delegates to :func:`eopf_geozarr.cpm.routing.looks_like_sentinel3`: the declared
+    ``product:type`` wins; without one, the ``measurements`` group is inspected for a
+    Sentinel-3 marker band. Unsupported product types (e.g. SLSTR FRP) are rejected
+    before routing in ``convert_command``, so this does not raise for them.
     """
-    try:
-        return is_sentinel3_olci_dataset(get_zarr_group(dt))
-    except Exception as exc:
-        log.debug("Sentinel-3 OLCI detection skipped", error=str(exc))
-        return False
+    return looks_like_sentinel3(dt)
 
 
 def convert_command(args: argparse.Namespace) -> None:
@@ -211,6 +202,13 @@ def convert_command(args: argparse.Namespace) -> None:
             log.info("Loaded DataTree with %s groups", len(dt.children))
             log.info("Available groups: %s", tuple(dt.children.keys()))
 
+        # Reject product types whose conversion is blocked by CPM bugs (e.g. SLSTR FRP,
+        # S1 OCN) before any routing: `product_type_of` raises ValueError for them,
+        # as it does in the CPM writer's routing.
+        product_type = product_type_of(dt)
+        if args.verbose:
+            log.info("Declared product type: %s", product_type)
+
         # Convert to GeoZarr compliant format
         log.info("Converting to GeoZarr compliant format...")
         if _is_sentinel2_input(dt) and not getattr(args, "no_s2_optimized", False):
@@ -230,28 +228,29 @@ def convert_command(args: argparse.Namespace) -> None:
                 compression_level=3,
                 validate_output=True,
             )
-        # Opt-out flag first: skip the structural OLCI detection (a full
-        # model validation of the store) when the user already declined it.
-        elif not getattr(args, "no_s3_olci_optimized", False) and _is_sentinel3_olci_input(dt):
+        elif not getattr(args, "no_s3_optimized", False) and _is_sentinel3_input(dt):
             log.info(
-                "Detected Sentinel-3 OLCI product; using OLCI converter "
-                "(pass --no-s3-olci-optimized to force the generic path)"
+                "Detected Sentinel-3 product; using S3 converter "
+                "(pass --no-s3-optimized to force the generic path)"
             )
-            # convert_olci_optimized requires raw (non-mask-scaled) input:
-            # radiance must stay packed uint16 with CF scale_factor/add_offset
-            # and _FillValue in .attrs (see _clear_encoding / reduce_swath).
+            # convert_s3_optimized requires raw (non-mask-scaled) input:
+            # packed bands (e.g. OLCI uint16 radiance) must keep CF scale_factor/
+            # add_offset and _FillValue in .attrs (see _clear_encoding / reduce_swath),
+            # and CF time variables (e.g. SLSTR conditions/time*) must stay stored
+            # integers with units/calendar in .attrs, as in the CPM in-memory tree.
             # The tree above was opened with CF decoding on for detection and
             # the generic path, so close it and re-open raw, matching
-            # convert_s3_olci_optimized_command.
+            # convert_s3_optimized_command.
             dt.close()
             dt_raw = open_source_datatree(
                 str(input_path),
                 storage_options=storage_options,
                 mask_and_scale=False,
+                decode_times=False,
             )
-            # Only forward options the OLCI converter actually applies;
+            # Only forward options the S3 converter actually applies;
             # enable_sharding / spatial_chunk are accepted by
-            # convert_olci_optimized but not yet wired into the encoding
+            # convert_s3_optimized but not yet wired into the encoding
             # (forwarding them would trigger its ignored-options warning on
             # every run, since convert's defaults differ). Re-add them here
             # once the converter wires them through — and don't drop a user's
@@ -266,11 +265,11 @@ def convert_command(args: argparse.Namespace) -> None:
             ]
             if ignored_cli_options:
                 log.warning(
-                    "Options not yet applied by the OLCI converter and "
+                    "Options not yet applied by the S3 converter and "
                     "ignored on the auto-detect path",
                     ignored_options=ignored_cli_options,
                 )
-            dt_geozarr = convert_olci_optimized(
+            dt_geozarr = convert_s3_optimized(
                 dt_raw,
                 output_path=output_path,
             )
@@ -1179,14 +1178,13 @@ def create_parser() -> argparse.ArgumentParser:
             "auto-detected and converted with the optimized flat multiscale layout "
             "(equivalent to convert-s2-optimized with default options); for "
             "those inputs the per-group options --groups, --crs-groups, --gcp-group and "
-            "--min-dimension do not apply. Sentinel-3 OLCI inputs are likewise "
-            "auto-detected and converted with the OLCI swath converter (equivalent to "
-            "convert-s3-olci-optimized), which honors --min-dimension but not the "
-            "per-group options; OLCI detection is intentionally strict, so near-miss "
-            "products fall back to the generic path — use convert-s3-olci-optimized "
-            "to convert them explicitly. Pass --no-s2-optimized / "
-            "--no-s3-olci-optimized to force the generic conversion path, which "
-            "honors all options."
+            "--min-dimension do not apply. Sentinel-3 OLCI (EFR, ERR, LFR, LRR) and "
+            "SLSTR (RBT, LST) inputs are likewise auto-detected and converted with the "
+            "S3 swath converter (equivalent to convert-s3-optimized), to which the "
+            "per-group options do not apply either. Unsupported product types "
+            "(SLSTR FRP, Sentinel-1 OCN) are rejected with an error. Pass "
+            "--no-s2-optimized / --no-s3-optimized to force the generic conversion "
+            "path, which honors all options."
         ),
     )
     convert_parser.add_argument(
@@ -1263,10 +1261,10 @@ def create_parser() -> argparse.ArgumentParser:
         ),
     )
     convert_parser.add_argument(
-        "--no-s3-olci-optimized",
+        "--no-s3-optimized",
         action="store_true",
         help=(
-            "Disable Sentinel-3 OLCI auto-detection and use the generic conversion "
+            "Disable Sentinel-3 (OLCI, SLSTR) auto-detection and use the generic conversion "
             "path, honoring --groups/--crs-groups/--gcp-group"
         ),
     )
@@ -1293,7 +1291,7 @@ def create_parser() -> argparse.ArgumentParser:
 
     # Add S2 optimization commands
     add_s2_optimization_commands(subparsers)
-    add_s3_olci_optimization_commands(subparsers)
+    add_s3_optimization_commands(subparsers)
 
     # Add S1 ingestion commands
     add_s1_ingestion_commands(subparsers)
@@ -1463,13 +1461,16 @@ def convert_s2_optimized_command(args: argparse.Namespace) -> None:
                     log.warning("Error closing dask cluster", error=str(e))
 
 
-def add_s3_olci_optimization_commands(subparsers: argparse._SubParsersAction) -> None:
-    """Add S3 OLCI optimization commands to CLI parser."""
+def add_s3_optimization_commands(subparsers: argparse._SubParsersAction) -> None:
+    """Add Sentinel-3 (OLCI, SLSTR) optimization commands to CLI parser."""
     p = subparsers.add_parser(
-        "convert-s3-olci-optimized",
-        help="Convert a Sentinel-3 OLCI L1 EFR dataset to optimized GeoZarr",
+        "convert-s3-optimized",
+        help=(
+            "Convert a Sentinel-3 OLCI (EFR, ERR, LFR, LRR) or SLSTR (RBT, LST) "
+            "dataset to optimized GeoZarr"
+        ),
     )
-    p.add_argument("input_path", type=str, help="Path to input OLCI dataset (Zarr)")
+    p.add_argument("input_path", type=str, help="Path to input Sentinel-3 dataset (Zarr)")
     p.add_argument("output_path", type=str, help="Path for output optimized dataset")
     p.add_argument(
         "--spatial-chunk",
@@ -1506,25 +1507,29 @@ def add_s3_olci_optimization_commands(subparsers: argparse._SubParsersAction) ->
         ),
     )
     p.add_argument("--verbose", action="store_true", help="Enable verbose output")
-    p.set_defaults(func=convert_s3_olci_optimized_command)
+    p.set_defaults(func=convert_s3_optimized_command)
 
 
-def convert_s3_olci_optimized_command(args: argparse.Namespace) -> None:
-    """Execute S3 OLCI optimized conversion command."""
+def convert_s3_optimized_command(args: argparse.Namespace) -> None:
+    """Execute the Sentinel-3 (OLCI, SLSTR) optimized conversion command.
+
+    Unsupported product types (e.g. SLSTR FRP) raise ``ValueError`` in
+    ``convert_s3_optimized`` through ``product_type_of``.
+    """
     if args.output_grid != "native":
         raise NotImplementedError(
-            "--output-grid is not available for Sentinel-3 OLCI at this time: the product "
+            "--output-grid is not available for Sentinel-3 at this time: the product "
             "stays on the instrument grid."
         )
-    dt_input = open_source_datatree(str(args.input_path), mask_and_scale=False)
-    convert_olci_optimized(
+    dt_input = open_source_datatree(str(args.input_path), mask_and_scale=False, decode_times=False)
+    convert_s3_optimized(
         dt_input,
         output_path=args.output_path,
         enable_sharding=args.enable_sharding,
         spatial_chunk=args.spatial_chunk,
         compression_level=args.compression_level,
     )
-    log.info("S3 OLCI optimization completed", output_path=args.output_path)
+    log.info("S3 optimization completed", output_path=args.output_path)
 
 
 def main() -> None:

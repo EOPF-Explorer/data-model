@@ -1,9 +1,10 @@
-"""Integration tests for updated_convert_olci_optimized."""
+"""Integration tests for `convert_s3_optimized` (Sentinel-3 OLCI and SLSTR)."""
 
 from __future__ import annotations
 
 import json
 import os
+import warnings
 from itertools import pairwise
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -17,15 +18,11 @@ from pydantic_zarr.core import tuplify_json
 from pydantic_zarr.v3 import GroupSpec
 from zarr.core.metadata import ArrayV3Metadata
 
-# from eopf_geozarr.s3_olci_optimization.olci_converter import (
-#     _sanitize_olci_array_attrs_keep_fill,
-# )
-
 if TYPE_CHECKING:
     import pathlib
     from collections.abc import Callable
 
-from eopf_geozarr.s3_olci_optimization.olci_converter import convert_olci_optimized
+from eopf_geozarr.s3_optimization.s3_converter import convert_s3_optimized
 
 # A 8x8 nodata block in r0 covers the coarsest pixel [0, 0] of both pyramids:
 # EFR r3 (factor 8) and ERR r2 (factor 4).
@@ -134,19 +131,116 @@ def _make_minimal_olci_err_datatree(*, raw: bool) -> xr.DataTree:
     )
 
 
-def _assert_levels(out: str, expected_shapes: dict[str, tuple[int, int]]) -> None:
-    """`measurements` holds exactly the expected levels, each a packed uint16 swath."""
+# Packing of the SLSTR L2 `lst` band, as in the real CPM product.
+_SLSTR_LST_SCALE_FACTOR = 0.0020000000949949026
+_SLSTR_LST_ADD_OFFSET = 290.0
+_SLSTR_LST_FILL_VALUE = -32768
+_SLSTR_TIE_POINT_COLUMNS = 4
+_SLSTR_ORPHAN_PIXELS = 3
+
+
+def _make_minimal_slstr_lst_datatree(*, raw: bool) -> xr.DataTree:
+    """Build a tiny SLSTR L2 LST DataTree for behavior tests.
+
+    Product type `S03SLSLST` (pyramid r0..r2). A 40x48 swath with the layout of
+    the real CPM product: `measurements` holds the `lst` band with 2-D lat/lon and
+    an `orphan` child group (`rows` x `orphan_pixels`), `quality` a confidence
+    bitmask, and `conditions/geometry` a tie-point grid. `lst` is packed like the
+    real product (int16, `scale_factor` 0.002, `add_offset` 290, `_FillValue`
+    -32768), with a `_OLCI_NODATA_BLOCK` fill block in the top-left corner.
+
+    `raw` as in `_make_minimal_olci_efr_datatree`: packed integers with the CF
+    values in `.attrs`, or decoded floats with the CF values in `.encoding`.
+    """
+    rows, cols = 40, 48
+    rng = np.random.default_rng(0)
+    swath = ("rows", "columns")
+    cf = {
+        "scale_factor": _SLSTR_LST_SCALE_FACTOR,
+        "add_offset": _SLSTR_LST_ADD_OFFSET,
+        "_FillValue": _SLSTR_LST_FILL_VALUE,
+    }
+
+    def _lst(shape: tuple[int, int], dims: tuple[str, str]) -> xr.DataArray:
+        packed = rng.integers(-5000, 15000, size=shape).astype("int16")
+        if dims == swath:
+            packed[:_OLCI_NODATA_BLOCK, :_OLCI_NODATA_BLOCK] = _SLSTR_LST_FILL_VALUE
+        attrs = {"standard_name": "surface_temperature", "units": "K"}
+        if raw:
+            return xr.DataArray(packed, dims=dims, attrs={**attrs, **cf})
+        decoded = np.where(
+            packed == _SLSTR_LST_FILL_VALUE,
+            np.nan,
+            packed * _SLSTR_LST_SCALE_FACTOR + _SLSTR_LST_ADD_OFFSET,
+        )
+        da = xr.DataArray(decoded, dims=dims, attrs=attrs)
+        da.encoding = {**cf, "dtype": np.dtype("int16")}
+        return da
+
+    def _latlon(n_cols: int) -> dict[str, tuple[tuple[str, str], np.ndarray, dict[str, str]]]:
+        lat, lon = np.meshgrid(
+            45.0 + 0.009 * np.arange(rows), 10.0 + 0.009 * np.linspace(0, cols - 1, n_cols),
+            indexing="ij",
+        )  # fmt: skip
+        return {
+            "latitude": (swath, lat, {"standard_name": "latitude"}),
+            "longitude": (swath, lon, {"standard_name": "longitude"}),
+        }
+
+    dt = xr.DataTree()
+    dt.attrs = {"stac_discovery": {"properties": {"product:type": "S03SLSLST"}}}
+    dt["measurements"] = xr.DataTree(
+        xr.Dataset({"lst": _lst((rows, cols), swath)}, coords=_latlon(cols))
+    )
+    # Pixels removed from the image grid, per row.
+    dt["measurements/orphan"] = xr.DataTree(
+        xr.Dataset(
+            {"lst": _lst((rows, _SLSTR_ORPHAN_PIXELS), ("rows", "orphan_pixels"))},
+            coords={"orphan_pixels": np.arange(_SLSTR_ORPHAN_PIXELS)},
+        )
+    )
+    dt["quality"] = xr.DataTree(
+        xr.Dataset(
+            {
+                "confidence_in": xr.DataArray(
+                    rng.integers(0, 2**16, size=(rows, cols), dtype="uint16"), dims=swath
+                )
+            }
+        )
+    )
+    # Tie-point grid: same rows, far fewer columns than the image grid.
+    dt["conditions/geometry"] = xr.DataTree(
+        xr.Dataset(
+            {"sat_zenith_tn": (swath, rng.uniform(0.0, 60.0, (rows, _SLSTR_TIE_POINT_COLUMNS)))},
+            coords=_latlon(_SLSTR_TIE_POINT_COLUMNS),
+        )
+    )
+    return dt
+
+
+#: Orphan groups next to the pyramid levels: OLCI `orphans`, SLSTR `orphan`.
+_ORPHAN_GROUPS = frozenset({"orphans", "orphan"})
+
+
+def _assert_levels(
+    out: str,
+    expected_shapes: dict[str, tuple[int, int]],
+    *,
+    band: str = "oa01_radiance",
+    dtype: str = "uint16",
+) -> None:
+    """`measurements` holds exactly the expected levels, each a packed *band* swath of *dtype*."""
     meas = zarr.open_group(out, mode="r")["measurements"]
     assert isinstance(meas, zarr.Group)
-    assert {k for k in meas.group_keys() if k != "orphans"} == set(expected_shapes)
+    assert {k for k in meas.group_keys() if k not in _ORPHAN_GROUPS} == set(expected_shapes)
     for level, shape in expected_shapes.items():
-        for name in ("oa01_radiance", "latitude", "longitude"):
+        for name in (band, "latitude", "longitude"):
             arr = meas[f"{level}/{name}"]
             assert isinstance(arr, zarr.Array)
             assert arr.shape == shape, f"{level}/{name}"
             assert arr.metadata.dimension_names == ("rows", "columns")  # type: ignore[union-attr]
-            if name == "oa01_radiance":
-                assert arr.dtype == np.dtype("uint16"), level
+            if name == band:
+                assert arr.dtype == np.dtype(dtype), level
 
 
 def _assert_copied(dt_in: xr.DataTree, out: str, path: str) -> None:
@@ -175,7 +269,7 @@ def test_convert_olci_efr(tmp_path: pathlib.Path) -> None:
     """EFR builds the 4-level FR pyramid and copies every other group through unchanged."""
     dt = _make_minimal_olci_efr_datatree(raw=False)
     out = str(tmp_path / "olci_geozarr.zarr")
-    result = convert_olci_optimized(dt, output_path=out)
+    result = convert_s3_optimized(dt, output_path=out)
 
     assert isinstance(result, xr.DataTree)
     assert {"/measurements/orphans", "/conditions/geometry", "/quality"} <= set(result.groups)
@@ -190,7 +284,7 @@ def test_convert_olci_err(tmp_path: pathlib.Path) -> None:
     """ERR builds the 3-level RR pyramid, copies every other group, and has no orphans."""
     dt = _make_minimal_olci_err_datatree(raw=False)
     out = str(tmp_path / "olci_geozarr.zarr")
-    result = convert_olci_optimized(dt, output_path=out)
+    result = convert_s3_optimized(dt, output_path=out)
 
     assert isinstance(result, xr.DataTree)
     assert {"/conditions/geometry", "/quality"} <= set(result.groups)
@@ -199,6 +293,55 @@ def test_convert_olci_err(tmp_path: pathlib.Path) -> None:
     _assert_levels(out, {"r0": (64, 16), "r1": (32, 8), "r2": (16, 4)})
     for path in ("quality", "conditions/geometry"):
         _assert_copied(dt, out, path)
+
+
+def test_convert_slstr_lst(tmp_path: pathlib.Path) -> None:
+    """LST builds the 3-level pyramid of `lst` and copies every other group through unchanged.
+
+    `/measurements/orphan` keeps its `orphan_pixels` and is not part of the pyramid.
+    """
+    dt = _make_minimal_slstr_lst_datatree(raw=False)
+    out = str(tmp_path / "slstr_lst_geozarr.zarr")
+    result = convert_s3_optimized(dt, output_path=out)
+
+    assert isinstance(result, xr.DataTree)
+    assert {"/measurements/orphan", "/conditions/geometry", "/quality"} <= set(result.groups)
+
+    _assert_levels(out, {"r0": (40, 48), "r1": (20, 24), "r2": (10, 12)}, band="lst", dtype="int16")
+    for path in ("measurements/orphan", "quality", "conditions/geometry"):
+        _assert_copied(dt, out, path)
+
+
+def test_convert_slstr_lst_averages_fill_aware(tmp_path: pathlib.Path) -> None:
+    """`lst` overviews are the fill-aware mean of each 2x2 block of the level before.
+
+    The tree is raw (packed int16, CF values in `.attrs`), as the CLI opens products.
+    The `_OLCI_NODATA_BLOCK` fill block in r0 makes the top-left pixel of r1 and r2
+    all-fill, so it must stay -32768 rather than average to a value.
+    """
+    dt = _make_minimal_slstr_lst_datatree(raw=True)
+    out = str(tmp_path / "slstr_lst_geozarr.zarr")
+    convert_s3_optimized(dt, output_path=out)
+    meas = zarr.open_group(out, path="measurements", mode="r")
+
+    def read(level: str) -> np.ndarray:
+        arr = meas[f"{level}/lst"]
+        assert isinstance(arr, zarr.Array), level
+        return np.asarray(arr[:])
+
+    fill = _SLSTR_LST_FILL_VALUE
+    for source, target in (("r0", "r1"), ("r1", "r2")):
+        values = read(source)
+        rows, cols = values.shape[0] // 2 * 2, values.shape[1] // 2 * 2
+        masked = np.where(values == fill, np.nan, values.astype("float64"))[:rows, :cols]
+        blocks = masked.reshape(rows // 2, 2, cols // 2, 2)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)  # all-NaN blocks
+            block_mean = np.nanmean(blocks, axis=(1, 3))
+        expected = np.where(np.isnan(block_mean), fill, np.round(block_mean)).astype("int16")
+        observed = read(target)
+        np.testing.assert_array_equal(observed, expected, err_msg=target)
+        assert observed[0, 0] == fill, target
 
 
 def test_convert_olci_native_output_opens_as_datatree(tmp_path: object) -> None:
@@ -213,7 +356,7 @@ def test_convert_olci_native_output_opens_as_datatree(tmp_path: object) -> None:
         product_type="S03OLCEFR", rows=512, cols=512, orphans=False, raw=False
     )
     out = str(tmp_path / "olci_native.zarr")  # type: ignore[operator]
-    result = convert_olci_optimized(dt, output_path=out)
+    result = convert_s3_optimized(dt, output_path=out)
 
     opened = xr.open_datatree(out, engine="zarr", consolidated=False, chunks={})
 
@@ -286,7 +429,7 @@ def test_convert_olci_layout_and_consolidation(
     (#291, #303).
     """
     out = tmp_path / "olci_geozarr.zarr"
-    convert_olci_optimized(make_datatree(raw=False), output_path=str(out))
+    convert_s3_optimized(make_datatree(raw=False), output_path=str(out))
 
     def meta(path: str) -> Any:
         return json.loads((out / path / "zarr.json").read_text())
@@ -378,21 +521,26 @@ def _assert_json_string_similarity_geozarrversion(
     assert filtered_different_keys == []
 
 
-def _assert_olci_conversion_matches_snapshot(
-    group_path: pathlib.Path, tmp_path: pathlib.Path, expected_levels: list[str]
-) -> None:
-    """Convert the OLCI store at `group_path` and compare it with its golden file.
+def _convert_and_compare_with_snapshot(
+    group_path: pathlib.Path,
+    tmp_path: pathlib.Path,
+    *,
+    snapshot_suffix: str,
+    consolidated_paths: tuple[str, ...] = ("measurements", ""),
+) -> zarr.Group:
+    """Convert the S3 store at `group_path` and compare it with its golden file.
 
-    We open the whole DataTree raw, as the CLI does, so that conditions,
-    quality, and measurements/orphans subgroups are included in the conversion.
-    The golden file is `<stem>-olc-native.json`; `<stem>-native.json` and
-    `<stem>-epsg4326.json` belong to the old converter
-    (`test_old_olci_integration.py`).
+    We open the whole DataTree raw, as the CLI does (`mask_and_scale=False`,
+    `decode_times=False`), so that conditions, quality, and measurements orphan
+    subgroups are included in the conversion. The golden file is
+    `optimized_s3_examples/<stem>-<snapshot_suffix>.json`.
 
     Any change to array metadata (dtype, fill value, chunks, codecs, attributes)
     or to the set of arrays shows up here. When a change is intended, regenerate
     the snapshot with `REGENERATE_SNAPSHOTS=1 pytest -k snapshot` and review
     the JSON diff.
+
+    Returns the converted store's root group for product-specific checks.
     """
     dt_in = xr.open_datatree(
         str(group_path),
@@ -400,14 +548,16 @@ def _assert_olci_conversion_matches_snapshot(
         consolidated=False,
         chunks={},
         mask_and_scale=False,
+        decode_times=False,
+        decode_timedelta=False,
     )
     out = str(tmp_path / "out.zarr")
-    convert_olci_optimized(dt_in, output_path=out, enable_sharding=True)
+    convert_s3_optimized(dt_in, output_path=out, enable_sharding=True)
 
     # Each consolidated block is a snapshot, and GroupSpec.from_zarr below reads the
     # levels through the `measurements` block, so a stale block would hide a late
     # write. Re-consolidating a current store rewrites the same bytes (#303).
-    for path in ("measurements", ""):
+    for path in consolidated_paths:
         meta = Path(out, path, "zarr.json")
         before = meta.read_bytes()
         assert json.loads(before).get("consolidated_metadata"), f"/{path}: no block"
@@ -417,8 +567,8 @@ def _assert_olci_conversion_matches_snapshot(
     observed_group = zarr.open_group(out, use_consolidated=False)
     observed_structure_json = GroupSpec.from_zarr(observed_group).model_dump()
 
-    expected_path = Path("tests/_test_data/optimized_olci_examples") / (
-        f"{group_path.stem}-olc-native.json"
+    expected_path = Path("tests/_test_data/optimized_s3_examples") / (
+        f"{group_path.stem}-{snapshot_suffix}.json"
     )
 
     if os.environ.get("REGENERATE_SNAPSHOTS"):
@@ -431,6 +581,21 @@ def _assert_olci_conversion_matches_snapshot(
     assert set(observed) == set(expected)
 
     _assert_json_string_similarity_geozarrversion(observed, expected)
+    return observed_group
+
+
+def _assert_olci_conversion_matches_snapshot(
+    group_path: pathlib.Path, tmp_path: pathlib.Path, expected_levels: list[str]
+) -> None:
+    """Convert the OLCI store at `group_path` and compare it with its golden file.
+
+    The golden file is `optimized_s3_examples/<stem>-olc-native.json`;
+    `<stem>-native.json` and `<stem>-epsg4326.json` in the same folder belong to
+    the old OLCI converter and are not used by these tests.
+    """
+    observed_group = _convert_and_compare_with_snapshot(
+        group_path, tmp_path, snapshot_suffix="olc-native"
+    )
 
     # Dtype/attrs regression guard on every level: radiance must be stored as
     # uint16 with CF packing preserved and stale source attrs absent.
@@ -478,6 +643,76 @@ def test_olci_err_conversion_matches_snapshot(
     )
 
 
+def test_slstr_lst_conversion_matches_snapshot(
+    s3_slstr_lst_v3_group_example: pathlib.Path,
+    tmp_path: pathlib.Path,
+) -> None:
+    """Snapshot test: converted SLSTR LST structure must match committed golden file.
+
+    The fixture is a Zarr v3 store built from a real CPM SLSTR L2 LST product
+    (`product:type` S03SLSLST), shrunk to test sizes: the 1 km swath is 16x20, so
+    `/measurements` gets the pyramid r0..r2 (16x20, 8x10, 4x5) of the `lst` band,
+    stored packed (int16 with CF `scale_factor`/`add_offset`, `_FillValue` -32768).
+    `/measurements/orphan` (`orphan_pixels`=4) is copied as it is and is not part of
+    the pyramid. The `conditions/time` group keeps its CF time variables as int64
+    with `units`/`calendar` attributes. Golden file: `<stem>-sls-native.json`.
+    """
+    root = _convert_and_compare_with_snapshot(
+        s3_slstr_lst_v3_group_example, tmp_path, snapshot_suffix="sls-native"
+    )
+
+    meas = root["measurements"]
+    assert isinstance(meas, zarr.Group)
+    assert sorted(meas.group_keys()) == ["orphan", "r0", "r1", "r2"]
+    layout = meas.attrs["multiscales"]["layout"]  # type: ignore[index,call-overload]
+    assert [entry["asset"] for entry in layout] == ["r0", "r1", "r2"]  # type: ignore[index]
+    for level, shape in (("r0", (16, 20)), ("r1", (8, 10)), ("r2", (4, 5))):
+        lst = meas[f"{level}/lst"]
+        assert isinstance(lst, zarr.Array)
+        assert lst.shape == shape, level
+        assert lst.dtype == np.dtype("int16"), level
+        assert lst.attrs["_FillValue"] == -32768, level
+        assert "scale_factor" in lst.attrs, level
+
+    time_stamp = root["conditions/time/time_stamp_i"]
+    assert isinstance(time_stamp, zarr.Array)
+    assert time_stamp.dtype == np.dtype("int64")
+    assert time_stamp.attrs["units"] == "nanoseconds since 1970-01-01"
+
+
+def test_slstr_rbt_conversion_matches_snapshot(
+    s3_slstr_rbt_v3_group_example: pathlib.Path,
+    tmp_path: pathlib.Path,
+) -> None:
+    """Snapshot test: converted SLSTR RBT structure must match committed golden file.
+
+    The fixture is a Zarr v3 store built from a real CPM SLSTR L1 RBT product
+    (`product:type` S03SLSRBT), shrunk to test sizes (0.5 km stripes 32x40, 1 km
+    stripes 16x20). RBT gets no multiscales: `/measurements` only holds the eight
+    per-view groups (each with its `orphan` child), copied as they are, and carries
+    no `multiscales` attribute. Golden file: `<stem>-sls-native.json`.
+    """
+    root = _convert_and_compare_with_snapshot(
+        s3_slstr_rbt_v3_group_example,
+        tmp_path,
+        snapshot_suffix="sls-native",
+        consolidated_paths=("",),
+    )
+
+    views = ["anadir", "aoblique", "bnadir", "boblique", "fnadir", "foblique", "inadir", "ioblique"]
+    meas = root["measurements"]
+    assert isinstance(meas, zarr.Group)
+    assert sorted(meas.group_keys()) == views
+    assert "multiscales" not in meas.attrs
+    for view in views:
+        view_group = meas[view]
+        assert isinstance(view_group, zarr.Group)
+        assert "orphan" in view_group.group_keys(), view
+    anadir_s1 = meas["anadir/s1_radiance_an"]
+    assert isinstance(anadir_s1, zarr.Array)
+    assert anadir_s1.shape == (32, 40)
+
+
 def test_convert_olci_odd_dims_overview_no_conflicting_sizes(tmp_path: pathlib.Path) -> None:
     """Overview groups written from an odd-dimensioned swath must open without errors.
 
@@ -494,7 +729,7 @@ def test_convert_olci_odd_dims_overview_no_conflicting_sizes(tmp_path: pathlib.P
         product_type="S03OLCEFR", rows=47, cols=55, orphans=False, raw=False
     )
     out = str(tmp_path / "odd_olci.zarr")
-    convert_olci_optimized(dt, output_path=out)
+    convert_s3_optimized(dt, output_path=out)
 
     expected = {"r0": (47, 55), "r1": (23, 27), "r2": (11, 13), "r3": (5, 6)}
     for level, shape in expected.items():
@@ -509,8 +744,12 @@ def test_convert_olci_odd_dims_overview_no_conflicting_sizes(tmp_path: pathlib.P
 
 _per_product = pytest.mark.parametrize(
     "make_datatree",
-    [_make_minimal_olci_efr_datatree, _make_minimal_olci_err_datatree],
-    ids=("efr", "err"),
+    [
+        _make_minimal_olci_efr_datatree,
+        _make_minimal_olci_err_datatree,
+        _make_minimal_slstr_lst_datatree,
+    ],
+    ids=("efr", "err", "lst"),
 )
 
 
@@ -547,20 +786,20 @@ def _codec_names(arr: zarr.Array) -> list[str]:
 
 
 @_per_product
-def test_convert_olci_raw_and_decoded_inputs_match(
+def test_convert_s3_raw_and_decoded_inputs_match(
     tmp_path: pathlib.Path, make_datatree: Callable[..., xr.DataTree]
 ) -> None:
     """Raw (`mask_and_scale=False`, as the CLI opens) and decoded input give the same store.
 
     The raw form carries `scale_factor`/`add_offset`/`_FillValue` in `.attrs`,
     the decoded form in `.encoding` with NaN for nodata. Both must end up as the
-    same packed uint16 arrays with the same metadata, at every level and in
-    every copied group.
+    same packed integer arrays (OLCI uint16, SLSTR LST int16) with the same
+    metadata, at every level and in every copied group.
     """
     raw_out = str(tmp_path / "raw.zarr")
     decoded_out = str(tmp_path / "decoded.zarr")
-    convert_olci_optimized(make_datatree(raw=True), output_path=raw_out)
-    convert_olci_optimized(make_datatree(raw=False), output_path=decoded_out)
+    convert_s3_optimized(make_datatree(raw=True), output_path=raw_out)
+    convert_s3_optimized(make_datatree(raw=False), output_path=decoded_out)
 
     raw_structure, decoded_structure = _structure(raw_out), _structure(decoded_out)
     assert set(raw_structure) == set(decoded_structure)
@@ -569,7 +808,7 @@ def test_convert_olci_raw_and_decoded_inputs_match(
 
 
 @_per_product
-def test_convert_olci_swath_has_no_spatial_or_proj_metadata(
+def test_convert_s3_swath_has_no_spatial_or_proj_metadata(
     tmp_path: pathlib.Path, make_datatree: Callable[..., xr.DataTree]
 ) -> None:
     """A swath has no affine transform or CRS; it is geolocated by its 2-D lat/lon arrays.
@@ -580,7 +819,7 @@ def test_convert_olci_swath_has_no_spatial_or_proj_metadata(
     products bring their own root `proj:code`/`spatial:bbox`.)
     """
     out = str(tmp_path / "olci_geozarr.zarr")
-    convert_olci_optimized(make_datatree(raw=False), output_path=out)
+    convert_s3_optimized(make_datatree(raw=False), output_path=out)
 
     meas = zarr.open_group(out, path="measurements", mode="r")
     nodes = [("measurements", meas)] + [
@@ -599,7 +838,7 @@ def test_convert_olci_swath_has_no_spatial_or_proj_metadata(
     assert len(conventions) == 1
     assert "multiscales" in conventions[0]["schema_url"]  # type: ignore[index,call-overload]
 
-    levels = [k for k in meas.group_keys() if k != "orphans"]
+    levels = [k for k in meas.group_keys() if k not in _ORPHAN_GROUPS]
     assert levels
     for level in levels:
         assert dict(meas[level].attrs) == {}, level
@@ -619,7 +858,7 @@ def test_convert_olci_spatial_chunk_applied(
     kwargs = (
         {} if spatial_chunk is None else {"spatial_chunk": spatial_chunk, "enable_sharding": False}
     )
-    convert_olci_optimized(_make_minimal_olci_efr_datatree(raw=False), output_path=out, **kwargs)
+    convert_s3_optimized(_make_minimal_olci_efr_datatree(raw=False), output_path=out, **kwargs)
 
     chunk = spatial_chunk or 1024
     arrays = _arrays(out)
@@ -641,8 +880,8 @@ def test_convert_olci_enable_sharding(tmp_path: pathlib.Path) -> None:
     sharded = str(tmp_path / "sharded.zarr")
     plain = str(tmp_path / "plain.zarr")
     dt = _make_minimal_olci_efr_datatree(raw=False)
-    convert_olci_optimized(dt, output_path=sharded, spatial_chunk=16, enable_sharding=True)
-    convert_olci_optimized(dt, output_path=plain, spatial_chunk=16)
+    convert_s3_optimized(dt, output_path=sharded, spatial_chunk=16, enable_sharding=True)
+    convert_s3_optimized(dt, output_path=plain, spatial_chunk=16)
 
     unsharded: list[str] = []
     for path, arr in sorted(_arrays(sharded).items()):
@@ -714,7 +953,7 @@ def test_convert_olci_l2_averages_bands_and_decimates_flags(
     dt["quality"] = xr.DataTree(xr.Dataset({"lqsf": (swath, lqsf, flag_attrs)}))
 
     out = str(tmp_path / "olci_l2.zarr")
-    convert_olci_optimized(dt, output_path=out)
+    convert_s3_optimized(dt, output_path=out)
     root = zarr.open_group(out, mode="r")
 
     def read(path: str) -> np.ndarray:

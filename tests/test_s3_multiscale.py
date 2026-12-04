@@ -1,4 +1,4 @@
-"""Tests for olci_multiscale: decimate_swath, reduce_swath, grid_spatial_attrs."""
+"""Tests for s3_multiscale: decimate_swath, reduce_swath, grid_spatial_attrs."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import rasterio.transform
 import xarray as xr
 import zarr_cm
 
-from eopf_geozarr.s3_olci_optimization.olci_multiscale import (
+from eopf_geozarr.s3_optimization.s3_multiscale import (
     decimate_swath,
     grid_spatial_attrs,
     reduce_swath,
@@ -434,6 +434,32 @@ def test_reduce_transposed_band_still_block_averaged() -> None:
     out = reduce_swath(ds, factor=2)
     assert tuple(out["oa01_radiance"].dims) == ("rows", "columns")
     assert int(out["oa01_radiance"].values[0, 0]) == 25
+
+
+def test_reduce_swath_slstr_lst_signed_packed_band() -> None:
+    """SLSTR LST (packed int16, negative `_FillValue`) is averaged only when passed in *bands*.
+
+    With ``bands=("lst",)`` (as ``S3_MS_BANDS_BY_PRODUCT[SType.LST]``) the block
+    [[1000, 2000], [3000, fill]] averages its three valid pixels to 2000, and an
+    all-fill block keeps -32768. With the default (OLCI L1) bands `lst` is not a
+    band, so it is stride-decimated to the block's origin value (1000).
+    """
+    fill = -32768
+    lst = xr.DataArray(
+        np.array([[1000, 2000, fill, fill], [3000, fill, fill, fill]], dtype="int16"),
+        dims=("rows", "columns"),
+        attrs={"scale_factor": 0.002, "add_offset": 290.0, "_FillValue": fill},
+    )
+    lat = xr.DataArray(np.zeros((2, 4)), dims=("rows", "columns"))
+    lon = xr.DataArray(np.zeros((2, 4)), dims=("rows", "columns"))
+    ds = xr.Dataset({"lst": lst}, coords={"latitude": lat, "longitude": lon})
+
+    averaged = reduce_swath(ds, factor=2, bands=("lst",))["lst"]
+    assert averaged.dtype == np.dtype("int16")
+    assert averaged.values.tolist() == [[2000, fill]]
+
+    decimated = reduce_swath(ds, factor=2)["lst"]
+    assert decimated.values.tolist() == [[1000, fill]]
 
 
 # ---------------------------------------------------------------------------
