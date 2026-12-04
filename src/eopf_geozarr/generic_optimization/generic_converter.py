@@ -92,6 +92,7 @@ def create_generic_geozarr_dataset(
             enable_sharding=enable_sharding,
             compression_level=compression_level,
             scale_offset_codec=scale_offset_codec,
+            chunk_and_shard_coords=True,
         )
 
         # Write dataset -> does NOT add geo metadata

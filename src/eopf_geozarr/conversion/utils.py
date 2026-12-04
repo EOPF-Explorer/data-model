@@ -625,7 +625,7 @@ def stream_write_dataset(
     group: zarr.Group,
     encoding: dict[str, XarrayDataArrayEncoding],
     add_geo_metadata: bool = False,
-    chunk_and_shard_coords: bool = True,
+    rechunk_coordinates: bool = True,
     crs: CRS | None = None,
     registration: Literal["pixel", "node"] = "pixel",
 ) -> xr.Dataset:
@@ -668,7 +668,7 @@ def stream_write_dataset(
 
     # Rechunk dataset to align with encoding
     dataset = rechunk_dataset_for_encoding(
-        dataset, encoding, chunk_and_shard_coords=chunk_and_shard_coords
+        dataset, encoding, rechunk_coordinates=rechunk_coordinates
     )
 
     if add_geo_metadata:
@@ -732,7 +732,7 @@ def stream_write_dataset(
 def rechunk_dataset_for_encoding(
     dataset: xr.Dataset,
     encoding: dict[str, XarrayDataArrayEncoding],
-    chunk_and_shard_coords: bool = False,
+    rechunk_coordinates: bool = False,
 ) -> xr.Dataset:
     """
     Rechunk dataset variables to align with sharding dimensions when sharding is enabled.
@@ -740,11 +740,11 @@ def rechunk_dataset_for_encoding(
     When using Zarr v3 sharding, Dask chunks must align with shard dimensions to avoid
     checksum validation errors.
 
-    chunk_and_shard_coords: bool
+    rechunk_coordinates: bool
         allows (primarily) the sharding of coordinate arrays, usually not too relevant but
         takes effect for large 2dim coordinate arrays eg. lat/lon S3A OLCI LFR
     """
-    if chunk_and_shard_coords:
+    if rechunk_coordinates:
         # Create new dataset with rechunked variables, also sharding coordinates
         rechunked_vars = _rechunk_iterable(iterable=dataset.data_vars.items(), encoding=encoding)
         rechunked_cords = _rechunk_iterable(iterable=dataset.coords.items(), encoding=encoding)
