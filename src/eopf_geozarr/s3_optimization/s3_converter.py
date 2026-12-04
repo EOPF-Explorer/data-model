@@ -231,6 +231,42 @@ def s3_native_multiscales(
     return dst_processed_groups
 
 
+def fix_cpm__latlon_attrs(dataset: xr.Dataset) -> xr.Dataset:
+    """Make the ``latitude``/``longitude`` attributes consistent with each other.
+
+    Some CPM products ship only one of the two coordinates with its scaling
+    attributes. Every attribute present on only one coordinate is copied to the
+    other; ``valid_min``/``valid_max`` get the target coordinate's own range
+    instead of the other coordinate's values.
+
+    Returns a shallow copy with the fixed attributes. Remove once the CPM
+    writes both coordinates consistently.
+    """
+    log.warning(
+        "Applying CPM-related bug fix to add scaling (and other attrs) to latitude/longitude attributes."
+    )
+    _LATLON_VALID_RANGES = {
+        "latitude": {"valid_min": -90_000_000, "valid_max": 90_000_000},
+        "longitude": {"valid_min": -180_000_000, "valid_max": 180_000_000},
+    }
+    dataset = dataset.copy()
+    lat_attrs = dataset["latitude"].attrs
+    lon_attrs = dataset["longitude"].attrs
+
+    # compute both directions before mutating either dict
+    to_fill = (
+        ("latitude", lat_attrs, lon_attrs, lon_attrs.keys() - lat_attrs.keys()),
+        ("longitude", lon_attrs, lat_attrs, lat_attrs.keys() - lon_attrs.keys()),
+    )
+
+    for name, target, source, missing in to_fill:
+        valid_range = _LATLON_VALID_RANGES[name]
+        for key in missing:
+            target[key] = valid_range.get(key, source[key])
+
+    return dataset
+
+
 def convert_s3_optimized(
     dt_input: xr.DataTree,
     *,
@@ -304,6 +340,11 @@ def convert_s3_optimized(
         dataset = utils._rechunk_ds(base_dataset, spatial_chunk)
 
         is_measurement_group = group_path == "/measurements"
+
+        # this is a CPM fixing function call to also apply scaling to lat/lon coordinates if only a single one of them is scaled
+        # once cpm fixes this issue this function call should be removed
+        if is_measurement_group and {"latitude", "longitude"} <= dataset.coords.keys():
+            dataset = fix_cpm__latlon_attrs(dataset)
 
         if is_measurement_group and product_type in MULTISCALE_SPECS:
             # select the multiscale spec: resolution-dependent for OLCI; for SLSTR only LST has one (RBT has none)
