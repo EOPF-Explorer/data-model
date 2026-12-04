@@ -78,7 +78,7 @@ def sample_reflectance_data_3d() -> xr.DataArray:
 @pytest.fixture
 def sample_classification_data() -> xr.DataArray:
     """Create classification data for testing."""
-    # SCL values: 0=no_data, 1=saturated, 4=vegetation, 6=water, etc.
+    # SCL values: 0=no_data, everything else is unlabelled, information is omitted from CPM output
     data = np.array([[0, 1, 4, 4], [1, 4, 6, 6], [4, 4, 6, 8], [4, 6, 8, 8]], dtype=np.uint8)
 
     coords = {
