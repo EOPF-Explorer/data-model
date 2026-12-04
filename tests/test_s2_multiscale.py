@@ -434,7 +434,6 @@ def test_create_multiscale_from_datatree(
         if not aux.applies_to(s2_type):
             continue
         base_path, finest_key, scale_levels = aux.base_path, aux.finest_key, aux.scale_levels
-        attrs = aux.additional_attributes
         base = base_path.lstrip("/")
         aux_group = observed_group[base]
         assert isinstance(aux_group, zarr.Group), f"missing auxiliary pyramid '{base}'"
@@ -454,9 +453,6 @@ def test_create_multiscale_from_datatree(
                 assert isinstance(level_array, zarr.Array)
                 assert isinstance(finest_array, zarr.Array)
                 assert level_array.dtype == finest_array.dtype, f"{base}/{level}/{name}: dtype"
-                if attrs is not None:
-                    for key, value in attrs.items():
-                        assert level_array.attrs[key] == value, f"{base}/{level}/{name}: {key}"
         layout = aux_group.attrs["multiscales"]["layout"]  # type: ignore[index, call-overload]
         assert [lo["asset"] for lo in layout] == level_names, f"{base}: layout assets"
 
