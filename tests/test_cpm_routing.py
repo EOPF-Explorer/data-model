@@ -48,7 +48,6 @@ def make_tree(
         ("S03OLCERR", False, False, None, "s3-optimized"),
         ("S03SLSRBT", False, False, None, "s3-optimized"),  # SLSTR RBT routes to "s3-optimized"
         ("S03SLSLST", False, False, None, "s3-optimized"),  # SLSTR LST routes to "s3-optimized"
-        ("S03SLSFRP", False, False, None, "s3-optimized"),  # SLSTR FrP routes to "s3-optimized"
         # Declared type wins over structure, in both directions.
         ("S03OLCERR", True, False, None, "s3-optimized"),
         ("S02MSIL1C", False, True, None, "s2-optimized"),
@@ -72,6 +71,46 @@ def test_select_pipeline(
     """select_pipeline routes on declared type, then structure, unless forced."""
     tree = make_tree(product_type, with_s2_structure, with_olci_structure)
     assert select_pipeline(tree, force=force) == expected  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("product_type", "with_s2_structure", "with_olci_structure", "force", "expected"),
+    [
+        ("S03SLSFRP", False, False, None, "s3-optimized"),  # SLSTR FrP routes to "s3-optimized"
+        (
+            "S01SIWOCN",
+            False,
+            False,
+            None,
+            "generic-rechunker",
+        ),  # SLSTR FrP routes to "s3-optimized"
+        (
+            "S01SEWOCN",
+            False,
+            False,
+            None,
+            "generic-rechunker",
+        ),  # SLSTR FrP routes to "s3-optimized"
+        (
+            "S01SWVOCN",
+            False,
+            False,
+            None,
+            "generic-rechunker",
+        ),  # SLSTR FrP routes to "s3-optimized"
+    ],
+)
+def test_selected_pipelines_are_not_allowed(
+    product_type: str | None,
+    with_s2_structure: bool,
+    with_olci_structure: bool,
+    force: str | None,
+    expected: str,
+) -> None:
+    """select_pipeline routes on declared type, then structure, unless forced."""
+    tree = make_tree(product_type, with_s2_structure, with_olci_structure)
+    with pytest.raises(ValueError, match="Not supporting"):
+        assert select_pipeline(tree, force=force) == expected  # type: ignore[arg-type]
 
 
 def test_product_type_of_missing_attrs() -> None:

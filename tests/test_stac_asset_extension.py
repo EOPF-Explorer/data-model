@@ -122,9 +122,6 @@ CPM_PRODUCT_TYPES: list[tuple[str, SType]] = [
     ("S01SIWSLC", SType.SLC),
     ("S01SEWSLC", SType.SLC),
     ("S01SWVSLC", SType.SLC),
-    ("S01SIWOCN", SType.OCN),
-    ("S01SEWOCN", SType.OCN),
-    ("S01SWVOCN", SType.OCN),
     ("S02MSIL1C", SType.L1C),
     ("S02MSIL2A", SType.L2A),
     ("S03OLCEFR", SType.EFR),
@@ -133,6 +130,14 @@ CPM_PRODUCT_TYPES: list[tuple[str, SType]] = [
     ("S03OLCLRR", SType.LRR),
     ("S03SLSRBT", SType.RBT),
     ("S03SLSLST", SType.LST),
+]
+
+#: not accepted product_types raise an error now
+INVALID_CPM_PRODUCT_TYPES: list[tuple[str, SType]] = [
+    # CPM 3.0.0 conversion of the OCN product exsits but is faulty (no conversion of ows)
+    ("S01SIWOCN", SType.OCN),
+    ("S01SEWOCN", SType.OCN),
+    ("S01SWVOCN", SType.OCN),
     # no CPM 3.0.0 conversion of the FRP sample exists (CPM fails on it); spelling as the others
     ("S03SLSFRP", SType.FRP),
 ]
@@ -175,6 +180,17 @@ def test_stype_from_safe_product_path(filename: str, expected: SType) -> None:
 def test_stype_from_cpm_product_type(product_type: str, expected: SType) -> None:
     """A tree opened from a CPM store has no name: `product:type` alone decides."""
     assert SType.from_datatree(tree_with(product_type)) is expected
+
+
+@pytest.mark.parametrize(
+    ("product_type", "expected"),
+    INVALID_CPM_PRODUCT_TYPES,
+    ids=[p for p, _ in INVALID_CPM_PRODUCT_TYPES],
+)
+def test_invalid_stype_from_cpm_product_type(product_type: str, expected: SType) -> None:
+    """A tree opened from a CPM store has no name: `product:type` alone decides."""
+    with pytest.raises(ValueError, match="Not supporting"):
+        assert SType.from_datatree(tree_with(product_type)) is expected
 
 
 @pytest.mark.parametrize(("name", "expected"), CPM_SUBROOT_NAMES, ids=map(_id, CPM_SUBROOT_NAMES))
