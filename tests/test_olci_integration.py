@@ -19,6 +19,8 @@ from zarr.core.metadata import ArrayV3Metadata
 
 from eopf_geozarr.zarr_io import read_documents
 
+from .conftest import assert_same_except_geozarr_version
+
 if TYPE_CHECKING:
     import pathlib
     from collections.abc import Callable
@@ -340,29 +342,6 @@ def _assert_radiance_dtype_and_attrs(
         )
 
 
-def _drop_geozarr_version(node: object) -> object:
-    """Copy of `node` without any `EOPF_GEOZARR` key (the version changes with every commit)."""
-    if isinstance(node, dict):
-        return {k: _drop_geozarr_version(v) for k, v in node.items() if k != "EOPF_GEOZARR"}
-    if isinstance(node, list):
-        return [_drop_geozarr_version(v) for v in node]
-    return node
-
-
-def _assert_same_except_geozarr_version(
-    observed: dict[str, Any],
-    expected: dict[str, Any],
-) -> None:
-    """Every node of `observed` equals its `expected` node, apart from the `EOPF_GEOZARR` version."""
-
-    # Compare as JSON: a NaN fill value never equals itself as a float.
-    def canonical(node: Any) -> str:
-        return json.dumps(_drop_geozarr_version(node.model_dump()), sort_keys=True)
-
-    differing = [key for key in observed if canonical(observed[key]) != canonical(expected[key])]
-    assert differing == []
-
-
 def _assert_olci_conversion_matches_snapshot(
     group_path: pathlib.Path, tmp_path: pathlib.Path, expected_levels: list[str]
 ) -> None:
@@ -417,7 +396,7 @@ def _assert_olci_conversion_matches_snapshot(
     expected = GroupSpec(**tuplify_json(json.loads(expected_path.read_text()))).to_flat()
     assert set(observed) == set(expected)
 
-    _assert_same_except_geozarr_version(observed, expected)
+    assert_same_except_geozarr_version(observed, expected)
 
     # Dtype/attrs regression guard on every level: radiance must be stored as
     # uint16 with CF packing preserved and stale source attrs absent.
