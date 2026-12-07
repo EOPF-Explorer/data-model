@@ -947,7 +947,8 @@ def create_uniform_encoding(
         # coord_encoding: XarrayDataArrayEncoding = {}
 
         if chunk_and_shard_coords:
-            if coord_name in dataset.xindexes:  # skip indexed coords which are likely not chunked
+            # skip indexed coords which are likely not chunked and non-arrays without a shape (namely spatial_ref)
+            if coord_name in dataset.xindexes or not coord_data.shape:
                 # apply compressor anyway, to guarantee an encoding is set, to avoid conflicts in auto-assigning a mismatched encoding with zarr v2
                 coord_encoding: XarrayDataArrayEncoding = {"compressors": ()}
             else:
