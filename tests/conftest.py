@@ -3,10 +3,12 @@
 import itertools
 import json
 import pathlib
+from collections.abc import Mapping
 
 import pytest
 import xarray as xr
 import zarr
+from pydantic import BaseModel
 from pydantic_zarr.v2 import GroupSpec as GroupSpecV2
 from pydantic_zarr.v3 import GroupSpec as GroupSpecV3
 from zarr.storage import LocalStore, MemoryStore
@@ -431,3 +433,30 @@ def _verify_rgb_data_access(output_path: pathlib.Path, groups: list[str]) -> Non
             print(f"      Level {label}: RGB access successful, shape {red_data.shape}")
 
             ds.close()
+
+
+def _mask_geozarr_version(node: object) -> object:
+    """Copy of `node` with every `EOPF_GEOZARR` value masked: the version changes
+    with every commit, but the key must still be there."""
+    if isinstance(node, dict):
+        return {
+            k: "<version>" if k == "EOPF_GEOZARR" else _mask_geozarr_version(v)
+            for k, v in node.items()
+        }
+    if isinstance(node, list):
+        return [_mask_geozarr_version(v) for v in node]
+    return node
+
+
+def assert_same_except_geozarr_version(
+    observed: Mapping[str, BaseModel], expected: Mapping[str, BaseModel]
+) -> None:
+    """Every node of `observed` equals its `expected` node, apart from the value of
+    the `EOPF_GEOZARR` version."""
+
+    # Compare as JSON: a NaN fill value never equals itself as a float.
+    def canonical(node: BaseModel) -> str:
+        return json.dumps(_mask_geozarr_version(node.model_dump()), sort_keys=True)
+
+    differing = [key for key in observed if canonical(observed[key]) != canonical(expected[key])]
+    assert differing == []

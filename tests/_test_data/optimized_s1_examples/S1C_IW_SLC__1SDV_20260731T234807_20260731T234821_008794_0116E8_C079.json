@@ -124,7 +124,7 @@
         "processing:software": {
           "COMMON_PFSD": "3.0.0",
           "EOPF_CPM": "3.0.0",
-          "EOPF_GEOZARR": "v0.13.1-15-gd0e37e0-dirty",
+          "EOPF_GEOZARR": "v0.13.1-113-g61b2dd6-dirty",
           "EOPF_MAPPING": "1.0.0",
           "EOPF_MODEL": "1.0.0",
           "SPECIFIC_PFSD": "4.1.0",
@@ -7709,7 +7709,7 @@
             "processing:facility": "S1C-PS",
             "processing:lineage": "systematic",
             "processing:software": {
-              "EOPF_GEOZARR": "v0.13.1-15-gd0e37e0-dirty",
+              "EOPF_GEOZARR": "v0.13.1-113-g61b2dd6-dirty",
               "Sentinel-1 IPF": "004.03"
             },
             "processing:version": "1.0.0",
@@ -8136,7 +8136,6 @@
                 },
                 "swath": {
                   "attributes": {
-                    "dtype": "U3",
                     "long_name": "swath",
                     "short_name": "swath"
                   },
@@ -10126,7 +10125,6 @@
             },
             "slc": {
               "attributes": {
-                "dtype": "<c8",
                 "long_name": "measurement data set for SLC sub-swath",
                 "short_name": "slc"
               },
@@ -18664,7 +18662,7 @@
             "processing:facility": "S1C-PS",
             "processing:lineage": "systematic",
             "processing:software": {
-              "EOPF_GEOZARR": "v0.13.1-15-gd0e37e0-dirty",
+              "EOPF_GEOZARR": "v0.13.1-113-g61b2dd6-dirty",
               "Sentinel-1 IPF": "004.03"
             },
             "processing:version": "1.0.0",
@@ -19091,7 +19089,6 @@
                 },
                 "swath": {
                   "attributes": {
-                    "dtype": "U3",
                     "long_name": "swath",
                     "short_name": "swath"
                   },
@@ -21081,7 +21078,6 @@
             },
             "slc": {
               "attributes": {
-                "dtype": "<c8",
                 "long_name": "measurement data set for SLC sub-swath",
                 "short_name": "slc"
               },
@@ -29619,7 +29615,7 @@
             "processing:facility": "S1C-PS",
             "processing:lineage": "systematic",
             "processing:software": {
-              "EOPF_GEOZARR": "v0.13.1-15-gd0e37e0-dirty",
+              "EOPF_GEOZARR": "v0.13.1-113-g61b2dd6-dirty",
               "Sentinel-1 IPF": "004.03"
             },
             "processing:version": "1.0.0",
@@ -30046,7 +30042,6 @@
                 },
                 "swath": {
                   "attributes": {
-                    "dtype": "U3",
                     "long_name": "swath",
                     "short_name": "swath"
                   },
@@ -32036,7 +32031,6 @@
             },
             "slc": {
               "attributes": {
-                "dtype": "<c8",
                 "long_name": "measurement data set for SLC sub-swath",
                 "short_name": "slc"
               },
@@ -40574,7 +40568,7 @@
             "processing:facility": "S1C-PS",
             "processing:lineage": "systematic",
             "processing:software": {
-              "EOPF_GEOZARR": "v0.13.1-15-gd0e37e0-dirty",
+              "EOPF_GEOZARR": "v0.13.1-113-g61b2dd6-dirty",
               "Sentinel-1 IPF": "004.03"
             },
             "processing:version": "1.0.0",
@@ -41001,7 +40995,6 @@
                 },
                 "swath": {
                   "attributes": {
-                    "dtype": "U3",
                     "long_name": "swath",
                     "short_name": "swath"
                   },
@@ -42991,7 +42984,6 @@
             },
             "slc": {
               "attributes": {
-                "dtype": "<c8",
                 "long_name": "measurement data set for SLC sub-swath",
                 "short_name": "slc"
               },
@@ -51577,7 +51569,7 @@
             "processing:facility": "S1C-PS",
             "processing:lineage": "systematic",
             "processing:software": {
-              "EOPF_GEOZARR": "v0.13.1-15-gd0e37e0-dirty",
+              "EOPF_GEOZARR": "v0.13.1-113-g61b2dd6-dirty",
               "Sentinel-1 IPF": "004.03"
             },
             "processing:version": "1.0.0",
@@ -52004,7 +51996,6 @@
                 },
                 "swath": {
                   "attributes": {
-                    "dtype": "U3",
                     "long_name": "swath",
                     "short_name": "swath"
                   },
@@ -53994,7 +53985,6 @@
             },
             "slc": {
               "attributes": {
-                "dtype": "<c8",
                 "long_name": "measurement data set for SLC sub-swath",
                 "short_name": "slc"
               },
@@ -62580,7 +62570,7 @@
             "processing:facility": "S1C-PS",
             "processing:lineage": "systematic",
             "processing:software": {
-              "EOPF_GEOZARR": "v0.13.1-15-gd0e37e0-dirty",
+              "EOPF_GEOZARR": "v0.13.1-113-g61b2dd6-dirty",
               "Sentinel-1 IPF": "004.03"
             },
             "processing:version": "1.0.0",
@@ -63007,7 +62997,6 @@
                 },
                 "swath": {
                   "attributes": {
-                    "dtype": "U3",
                     "long_name": "swath",
                     "short_name": "swath"
                   },
@@ -64997,7 +64986,6 @@
             },
             "slc": {
               "attributes": {
-                "dtype": "<c8",
                 "long_name": "measurement data set for SLC sub-swath",
                 "short_name": "slc"
               },
@@ -73583,7 +73571,7 @@
             "processing:facility": "S1C-PS",
             "processing:lineage": "systematic",
             "processing:software": {
-              "EOPF_GEOZARR": "v0.13.1-15-gd0e37e0-dirty",
+              "EOPF_GEOZARR": "v0.13.1-113-g61b2dd6-dirty",
               "Sentinel-1 IPF": "004.03"
             },
             "processing:version": "1.0.0",
@@ -74010,7 +73998,6 @@
                 },
                 "swath": {
                   "attributes": {
-                    "dtype": "U3",
                     "long_name": "swath",
                     "short_name": "swath"
                   },
@@ -76000,7 +75987,6 @@
             },
             "slc": {
               "attributes": {
-                "dtype": "<c8",
                 "long_name": "measurement data set for SLC sub-swath",
                 "short_name": "slc"
               },
@@ -84586,7 +84572,7 @@
             "processing:facility": "S1C-PS",
             "processing:lineage": "systematic",
             "processing:software": {
-              "EOPF_GEOZARR": "v0.13.1-15-gd0e37e0-dirty",
+              "EOPF_GEOZARR": "v0.13.1-113-g61b2dd6-dirty",
               "Sentinel-1 IPF": "004.03"
             },
             "processing:version": "1.0.0",
@@ -85013,7 +84999,6 @@
                 },
                 "swath": {
                   "attributes": {
-                    "dtype": "U3",
                     "long_name": "swath",
                     "short_name": "swath"
                   },
@@ -87003,7 +86988,6 @@
             },
             "slc": {
               "attributes": {
-                "dtype": "<c8",
                 "long_name": "measurement data set for SLC sub-swath",
                 "short_name": "slc"
               },
@@ -95609,7 +95593,7 @@
             "processing:facility": "S1C-PS",
             "processing:lineage": "systematic",
             "processing:software": {
-              "EOPF_GEOZARR": "v0.13.1-15-gd0e37e0-dirty",
+              "EOPF_GEOZARR": "v0.13.1-113-g61b2dd6-dirty",
               "Sentinel-1 IPF": "004.03"
             },
             "processing:version": "1.0.0",
@@ -96036,7 +96020,6 @@
                 },
                 "swath": {
                   "attributes": {
-                    "dtype": "U3",
                     "long_name": "swath",
                     "short_name": "swath"
                   },
@@ -98026,7 +98009,6 @@
             },
             "slc": {
               "attributes": {
-                "dtype": "<c8",
                 "long_name": "measurement data set for SLC sub-swath",
                 "short_name": "slc"
               },
@@ -106632,7 +106614,7 @@
             "processing:facility": "S1C-PS",
             "processing:lineage": "systematic",
             "processing:software": {
-              "EOPF_GEOZARR": "v0.13.1-15-gd0e37e0-dirty",
+              "EOPF_GEOZARR": "v0.13.1-113-g61b2dd6-dirty",
               "Sentinel-1 IPF": "004.03"
             },
             "processing:version": "1.0.0",
@@ -107059,7 +107041,6 @@
                 },
                 "swath": {
                   "attributes": {
-                    "dtype": "U3",
                     "long_name": "swath",
                     "short_name": "swath"
                   },
@@ -109049,7 +109030,6 @@
             },
             "slc": {
               "attributes": {
-                "dtype": "<c8",
                 "long_name": "measurement data set for SLC sub-swath",
                 "short_name": "slc"
               },
@@ -117655,7 +117635,7 @@
             "processing:facility": "S1C-PS",
             "processing:lineage": "systematic",
             "processing:software": {
-              "EOPF_GEOZARR": "v0.13.1-15-gd0e37e0-dirty",
+              "EOPF_GEOZARR": "v0.13.1-113-g61b2dd6-dirty",
               "Sentinel-1 IPF": "004.03"
             },
             "processing:version": "1.0.0",
@@ -118082,7 +118062,6 @@
                 },
                 "swath": {
                   "attributes": {
-                    "dtype": "U3",
                     "long_name": "swath",
                     "short_name": "swath"
                   },
@@ -120072,7 +120051,6 @@
             },
             "slc": {
               "attributes": {
-                "dtype": "<c8",
                 "long_name": "measurement data set for SLC sub-swath",
                 "short_name": "slc"
               },
@@ -128678,7 +128656,7 @@
             "processing:facility": "S1C-PS",
             "processing:lineage": "systematic",
             "processing:software": {
-              "EOPF_GEOZARR": "v0.13.1-15-gd0e37e0-dirty",
+              "EOPF_GEOZARR": "v0.13.1-113-g61b2dd6-dirty",
               "Sentinel-1 IPF": "004.03"
             },
             "processing:version": "1.0.0",
@@ -129105,7 +129083,6 @@
                 },
                 "swath": {
                   "attributes": {
-                    "dtype": "U3",
                     "long_name": "swath",
                     "short_name": "swath"
                   },
@@ -131095,7 +131072,6 @@
             },
             "slc": {
               "attributes": {
-                "dtype": "<c8",
                 "long_name": "measurement data set for SLC sub-swath",
                 "short_name": "slc"
               },
@@ -139701,7 +139677,7 @@
             "processing:facility": "S1C-PS",
             "processing:lineage": "systematic",
             "processing:software": {
-              "EOPF_GEOZARR": "v0.13.1-15-gd0e37e0-dirty",
+              "EOPF_GEOZARR": "v0.13.1-113-g61b2dd6-dirty",
               "Sentinel-1 IPF": "004.03"
             },
             "processing:version": "1.0.0",
@@ -140128,7 +140104,6 @@
                 },
                 "swath": {
                   "attributes": {
-                    "dtype": "U3",
                     "long_name": "swath",
                     "short_name": "swath"
                   },
@@ -142118,7 +142093,6 @@
             },
             "slc": {
               "attributes": {
-                "dtype": "<c8",
                 "long_name": "measurement data set for SLC sub-swath",
                 "short_name": "slc"
               },

@@ -19,6 +19,8 @@ from zarr.core.metadata import ArrayV3Metadata
 
 from eopf_geozarr.zarr_io import read_documents
 
+from .conftest import assert_same_except_geozarr_version
+
 if TYPE_CHECKING:
     import pathlib
     from collections.abc import Callable
@@ -340,42 +342,6 @@ def _assert_radiance_dtype_and_attrs(
         )
 
 
-def _assert_json_string_similarity_geozarrversion(
-    observed: dict[str, Any],
-    expected: dict[str, Any],
-) -> None:
-    # Compare as JSON: a NaN fill value never equals itself as a float.
-    def canonical(node: object) -> str:
-        return json.dumps(node.model_dump(), sort_keys=True)  # type: ignore[attr-defined]
-
-    # catch differences in root stac_discovery such as EOPF_GEOZARR version which is commit-dependant
-    different_keys = [
-        key for key in observed if canonical(observed[key]) != canonical(expected[key])
-    ]
-    filtered_different_keys = []
-
-    for key in different_keys:
-        cobs, cexp = canonical(observed[key]), canonical(expected[key])
-        if key == "" and "EOPF_GEOZARR" in cobs and "EOPF_GEOZARR" in cexp:
-            import re
-
-            recobs = re.sub(
-                r'"EOPF_GEOZARR"\s*:\s*"[^"]*"\s*,\s*',
-                "",
-                cobs,
-            )
-            recexp = re.sub(
-                r'"EOPF_GEOZARR"\s*:\s*"[^"]*"\s*,\s*',
-                "",
-                cexp,
-            )
-
-            if recobs != recexp:
-                filtered_different_keys.append(key)
-
-    assert filtered_different_keys == []
-
-
 def _assert_olci_conversion_matches_snapshot(
     group_path: pathlib.Path, tmp_path: pathlib.Path, expected_levels: list[str]
 ) -> None:
@@ -430,7 +396,7 @@ def _assert_olci_conversion_matches_snapshot(
     expected = GroupSpec(**tuplify_json(json.loads(expected_path.read_text()))).to_flat()
     assert set(observed) == set(expected)
 
-    _assert_json_string_similarity_geozarrversion(observed, expected)
+    assert_same_except_geozarr_version(observed, expected)
 
     # Dtype/attrs regression guard on every level: radiance must be stored as
     # uint16 with CF packing preserved and stale source attrs absent.

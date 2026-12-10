@@ -13,7 +13,7 @@ import zarr
 from zarr_cm import LayoutObject, MultiscalesAttrs, Transform
 
 from eopf_geozarr.conversion import utils
-from eopf_geozarr.conversion.utils import SType, build_convention_attrs
+from eopf_geozarr.conversion.utils import SType, build_convention_attrs, strip_cf_grid_mapping
 from eopf_geozarr.data_api.s3_olci import Sentinel3OlciRoot
 from eopf_geozarr.s3_olci_optimization.olci_band_mapping import (
     OLCI_BANDS_BY_PRODUCT,
@@ -280,7 +280,9 @@ def convert_olci_optimized(
 
         log.info("Copying original group", group_path=group_path)
 
-        dataset = utils._rechunk_ds(base_dataset, spatial_chunk)
+        # proj/spatial are the only georeferencing written: drop any CF grid
+        # mapping the input carries (#352)
+        dataset = utils._rechunk_ds(strip_cf_grid_mapping(base_dataset), spatial_chunk)
         is_measurement_group = group_path == "/measurements"
 
         if is_measurement_group:

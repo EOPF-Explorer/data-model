@@ -25,7 +25,11 @@ from eopf_geozarr.conversion.utils import band_array_paths
 from eopf_geozarr.generic_optimization.generic_converter import create_generic_geozarr_dataset
 from eopf_geozarr.zarr_io import read_documents
 
-from .conftest import create_zarrv3_group_from_json, get_stem
+from .conftest import (
+    assert_same_except_geozarr_version,
+    create_zarrv3_group_from_json,
+    get_stem,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -471,29 +475,6 @@ def test_complex_measurement_gets_no_statistics(tmp_path: pathlib.Path) -> None:
     assert not [asset for asset in stac_assets(output_path).values() if "statistics" in asset]
 
 
-def _drop_geozarr_version(node: object) -> object:
-    """Copy of `node` without any `EOPF_GEOZARR` key (the version changes with every commit)."""
-    if isinstance(node, dict):
-        return {k: _drop_geozarr_version(v) for k, v in node.items() if k != "EOPF_GEOZARR"}
-    if isinstance(node, list):
-        return [_drop_geozarr_version(v) for v in node]
-    return node
-
-
-def _assert_same_except_geozarr_version(
-    observed: dict[str, Any],
-    expected: dict[str, Any],
-) -> None:
-    """Every node of `observed` equals its `expected` node, apart from the `EOPF_GEOZARR` version."""
-
-    # Compare as JSON: a NaN fill value never equals itself as a float.
-    def canonical(node: Any) -> str:
-        return json.dumps(_drop_geozarr_version(node.model_dump()), sort_keys=True)
-
-    differing = [key for key in observed if canonical(observed[key]) != canonical(expected[key])]
-    assert differing == []
-
-
 @pytest.mark.filterwarnings("ignore:.*:UserWarning")
 @pytest.mark.filterwarnings("ignore:.*:RuntimeWarning")
 @pytest.mark.parametrize(
@@ -525,4 +506,4 @@ def test_s1_example_snapshot(source_path: pathlib.Path, tmp_path: pathlib.Path) 
     expected = GroupSpec(**tuplify_json(json.loads(snapshot_path.read_text()))).to_flat()
     assert set(observed) == set(expected)
 
-    _assert_same_except_geozarr_version(observed, expected)
+    assert_same_except_geozarr_version(observed, expected)
