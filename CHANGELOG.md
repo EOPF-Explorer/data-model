@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.14.0 (2026-12-10)
+
+## What's Changed
+* fix(s1)!: complete the stac_discovery assets for Sentinel-1 SLC and GRD by @shollendEODC in https://github.com/EOPF-Explorer/data-model/pull/367
+* feat(s3): Sentinel-3 OLCI conversion on the instrument grid by @shollendEODC in https://github.com/EOPF-Explorer/data-model/pull/374
+* deps(deps): bump filelock from 4.2.1 to 4.3.0 by @dependabot[bot] in https://github.com/EOPF-Explorer/data-model/pull/390
+* fix(deps)!: support pydantic-zarr 0.12 and remove the pyz wrapper by @d-v-b in https://github.com/EOPF-Explorer/data-model/pull/362
+
+
+**Full Changelog**: https://github.com/EOPF-Explorer/data-model/compare/v0.13.2...v0.14.0
+
 ## 0.13.2 (2026-11-30)
 
 ## What's Changed
