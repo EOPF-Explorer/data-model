@@ -21,6 +21,11 @@ updates:
       # Coarsen reductions reject skipna= (pydata/xarray#11686).
       - dependency-name: "xarray"
         versions: ["2026.9.0"]
+      # pydantic-zarr breaks its API in minor releases before 1.0: 0.12 removed
+      # from_zarr/to_zarr. Raise its cap by hand, together with the code
+      # changes. Patch releases still come through.
+      - dependency-name: "pydantic-zarr"
+        update-types: ["version-update:semver-minor"]
     groups:
       uv-minor-patch:
         update-types:
