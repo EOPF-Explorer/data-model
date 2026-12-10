@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import pathlib
 from typing import Literal
 
 import numpy as np
@@ -75,6 +77,39 @@ def test_write_then_read_round_trips(
         if isinstance(document, dict)
     )
     assert type(spec).from_stored_metadata_json(documents) == spec
+
+
+#: One real product layout per Zarr format and product family. A round trip
+#: through them uses the private zarr-python metadata classes in `zarr_io` on
+#: real codecs, data types and attributes, so it fails as soon as a zarr-python
+#: release changes them.
+_REAL_FIXTURES = (
+    (2, "s2_examples"),
+    (3, "v3_s2_examples"),
+    (3, "v3_s3_examples"),
+    (3, "geozarr_examples"),
+)
+
+
+@pytest.mark.parametrize(("zarr_format", "directory"), _REAL_FIXTURES)
+@pytest.mark.parametrize("consolidated", [False, True])
+def test_write_then_read_round_trips_a_real_product(
+    zarr_format: Literal[2, 3], directory: str, consolidated: bool
+) -> None:
+    """
+    `read_documents` of a real product layout written by `write_hierarchy`
+    gives back the spec written.
+    """
+    source = min(pathlib.Path("tests/_test_data", directory).glob("*.json"))
+    group_spec = v2.GroupSpec if zarr_format == 2 else v3.GroupSpec
+    spec = group_spec.model_validate(json.loads(source.read_text()))
+    store = MemoryStore()
+    write_hierarchy(spec, store)
+    if consolidated:
+        zarr.consolidate_metadata(store, zarr_format=zarr_format)
+
+    documents = read_documents(zarr.open_group(store, mode="r", zarr_format=zarr_format))
+    assert group_spec.from_stored_metadata_json(documents) == spec
 
 
 def test_write_refuses_an_existing_node() -> None:
