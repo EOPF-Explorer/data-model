@@ -28,6 +28,7 @@ from eopf_geozarr.s3_optimization.s3_multiscale import (
     SWATH_DIMS,
     reduce_swath,
 )
+from eopf_geozarr.zarr_io import read_documents
 
 if TYPE_CHECKING:
     from collections.abc import Collection
@@ -94,12 +95,10 @@ def is_sentinel3_olci_dataset(group: zarr.Group) -> bool:
     no SLSTR data-API model); the CLI and the CPM writer route all Sentinel-3
     products with :func:`eopf_geozarr.cpm.routing.looks_like_sentinel3` instead.
     """
-    from eopf_geozarr.pyz.v2 import GroupSpec
-
     try:
-        model = Sentinel3OlciRoot.model_validate(GroupSpec.from_zarr(group).model_dump())
+        model = Sentinel3OlciRoot.from_stored_metadata_json(read_documents(group))
     except Exception as e:
-        # Classify, never raise: from_zarr/model_dump can fail with types
+        # Classify, never raise: reading the documents can fail with types
         # other than ValidationError on malformed or unexpected stores, and
         # any failure simply means "not a recognised OLCI product".
         log.debug("Not an OLCI dataset", error=str(e))
