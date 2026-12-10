@@ -942,10 +942,13 @@ def create_overview_dataset_all_vars(
     parent_x_dtype = ds.coords["x"].dtype if "x" in ds.coords else np.float64
     parent_y_dtype = ds.coords["y"].dtype if "y" in ds.coords else np.float64
 
-    # Create coordinate arrays preserving parent dtype
-    left, bottom, right, top = native_bounds
-    x_coords = np.linspace(left, right, width, endpoint=False, dtype=parent_x_dtype)
-    y_coords = np.linspace(top, bottom, height, endpoint=False, dtype=parent_y_dtype)
+    # Create pixel-center coordinate arrays matching overview_transform (pixel registration)
+    x_coords = (
+        overview_transform.c + (np.arange(width, dtype=np.float64) + 0.5) * overview_transform.a
+    ).astype(parent_x_dtype)
+    y_coords = (
+        overview_transform.f + (np.arange(height, dtype=np.float64) + 0.5) * overview_transform.e
+    ).astype(parent_y_dtype)
 
     # Check if we're dealing with geographic coordinates (EPSG:4326)
     if native_crs and native_crs.to_epsg() == 4326:
