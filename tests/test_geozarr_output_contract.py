@@ -33,10 +33,10 @@ import zarr
 from pyproj import CRS as ProjCRS
 
 from eopf_geozarr.conversion import create_geozarr_dataset
-from eopf_geozarr.s3_olci_optimization.olci_converter import convert_olci_optimized
+from eopf_geozarr.s3_optimization.s3_converter import convert_s3_optimized
 
 from .test_integration_sentinel1 import MockSentinel1L1GRDBuilder
-from .test_olci_integration import _make_minimal_olci_efr_datatree, _make_minimal_olci_err_datatree
+from .test_s3_integration import _make_minimal_olci_efr_datatree, _make_minimal_olci_err_datatree
 
 if TYPE_CHECKING:
     import pathlib
@@ -238,7 +238,7 @@ def build_sample_sentinel2_datatree() -> xr.DataTree:
 def _convert_olci_efr(tmp: pathlib.Path) -> pathlib.Path:
     out = tmp / "olci_efr.zarr"
 
-    convert_olci_optimized(
+    convert_s3_optimized(
         _make_minimal_olci_efr_datatree(raw=True),
         output_path=str(out),
     )
@@ -249,7 +249,7 @@ def _convert_olci_efr(tmp: pathlib.Path) -> pathlib.Path:
 def _convert_olci_err(tmp: pathlib.Path) -> pathlib.Path:
     out = tmp / "olci_err.zarr"
 
-    convert_olci_optimized(
+    convert_s3_optimized(
         _make_minimal_olci_err_datatree(raw=True),
         output_path=str(out),
     )
@@ -382,7 +382,7 @@ def test_store_opens_as_datatree(converted_store: tuple[pathlib.Path, str]) -> N
 @pytest.fixture(scope="module")
 def native_olci_store(tmp_path_factory: pytest.TempPathFactory) -> pathlib.Path:
     out = tmp_path_factory.mktemp("olci_native") / "olci_native.zarr"
-    convert_olci_optimized(_make_minimal_olci_efr_datatree(raw=True), output_path=str(out))
+    convert_s3_optimized(_make_minimal_olci_efr_datatree(raw=True), output_path=str(out))
     return out
 
 

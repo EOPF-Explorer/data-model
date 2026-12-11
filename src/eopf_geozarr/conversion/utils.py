@@ -1131,14 +1131,6 @@ def extend_stac_discovery_metadata(
             "`product_type` is not determined, will fall back to base method of assigning asset_keys by <variable>_<group>."
         )
 
-    if product_type in {
-        SType.RBT,
-        SType.FRP,
-        SType.LST,
-    }:
-        log.warning("extending the stac_discovery metadata for S3 is not supported yet.")
-        return dt_attributes
-
     stac_attrs = dt_attributes.get("stac_discovery", {}).get("assets")
     # no `assets` at all (e.g. test trees) -> nothing to extend; an empty `{}` (e.g. SLC) still gets filled
     if stac_attrs is None:
@@ -1190,7 +1182,7 @@ def extend_stac_discovery_metadata(
                     asset_key = f"{var_name}_{resolution}"
 
                 # GRD specific catch
-                elif product_type == SType.GRD or product_type == SType.OCN:
+                elif product_type == SType.GRD:
                     asset_key = str(var_name)
 
                 # SLC specific parsing
@@ -1201,8 +1193,15 @@ def extend_stac_discovery_metadata(
                     burst_id = "_".join(href.split("/")[1].split("_")[-2:])
                     asset_key = f"{var_name}_{burst_id}"
 
-                # S3 OLCI multiscale levels are named by their level -> `oa01_radiance_r0`
-                elif product_type in {SType.LFR, SType.LRR, SType.EFR, SType.ERR}:
+                # S3 multiscale levels are named by their level -> `oa01_radiance_r0` or `lst_r0`
+                elif product_type in {
+                    SType.LFR,
+                    SType.LRR,
+                    SType.EFR,
+                    SType.ERR,
+                    SType.LST,
+                    SType.RBT,
+                }:
                     level = group_path.rsplit("/", 1)[-1]  # "r0", "r1", ...
                     asset_key = f"{var_name}_{level}"
 
@@ -1210,7 +1209,7 @@ def extend_stac_discovery_metadata(
                 else:
                     # not reached, but kept in place as sepcific tests catch that behaviour and a changing `SType` behaviour might make it relevant
                     raise ValueError(
-                        "until now only `L2A`, `L1C`, `GRD`, `OCN`, `SLC`, `EFR`, `ERR`, `LFR` and `LRR` are supported."
+                        "until now only `L2A`, `L1C`, `GRD`, `SLC`, `EFR`, `ERR`, `LFR`, `LRR`, `RBT` and `LST` are supported."
                     )
 
                 candidates[href] = asset_key

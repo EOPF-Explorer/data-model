@@ -1,4 +1,9 @@
-"""Top-level Sentinel-3 OLCI (L1 EFR/ERR, L2 LFR/LRR) -> GeoZarr conversion."""
+"""Top-level Sentinel-3 -> GeoZarr conversion.
+
+Covers OLCI (L1 EFR/ERR, L2 LFR/LRR) and SLSTR (L1 RBT, L2 LST). Products listed in
+``MULTISCALE_SPECS`` get a native-grid multiscale pyramid in ``/measurements``; RBT keeps
+its per-view ``/measurements/<view>`` groups without multiscales.
+"""
 
 from __future__ import annotations
 
@@ -15,11 +20,11 @@ from zarr_cm import LayoutObject, MultiscalesAttrs, Transform
 from eopf_geozarr.conversion import utils
 from eopf_geozarr.conversion.utils import SType, build_convention_attrs
 from eopf_geozarr.data_api.s3_olci import Sentinel3OlciRoot
-from eopf_geozarr.s3_olci_optimization.olci_band_mapping import (
+from eopf_geozarr.s3_optimization.olci_band_mapping import (
     OLCI_BANDS_BY_PRODUCT,
     OLCI_MARKER_BANDS,
 )
-from eopf_geozarr.s3_olci_optimization.olci_multiscale import (
+from eopf_geozarr.s3_optimization.s3_multiscale import (
     SWATH_DIMS,
     reduce_swath,
 )
@@ -32,15 +37,6 @@ if TYPE_CHECKING:
     from zarr.core.common import JSON
 
 log = structlog.get_logger()
-
-RESOLUTION_LEVEL: dict[SType, str] = {
-    SType.LFR: "FR",
-    SType.LRR: "RR",
-    SType.EFR: "FR",
-    SType.ERR: "RR",
-}
-
-OLCI_PRODUCTS: set[SType] = {SType.LFR, SType.LRR, SType.EFR, SType.ERR}
 
 
 @dataclass(frozen=True)
@@ -57,15 +53,32 @@ class S3MultiscaleSpec:
         return f"r{self.scale_levels[0]}"
 
 
-FR_REFLECTANCE_MULTISCALE = S3MultiscaleSpec(
+OLCI_PRODUCTS: set[SType] = {SType.LFR, SType.LRR, SType.EFR, SType.ERR}
+SLSTR_PRODUCTS: set[SType] = {SType.RBT, SType.LST}
+
+# bands block-averaged into the `/measurements` multiscale levels, per product type (all OLCI and SLSTR LST)
+S3_MS_BANDS_BY_PRODUCT: dict[SType, tuple[str, ...] | tuple[str]] = OLCI_BANDS_BY_PRODUCT | {
+    SType.LST: ("lst",)
+}
+
+_FOUR_MS_LEVELS = S3MultiscaleSpec(
     base_path="/measurements",
     scale_levels=(0, 1, 2, 3),
 )
-
-RR_REFLECTANCE_MULTISCALE = S3MultiscaleSpec(
+_THREE_MS_LEVELS = S3MultiscaleSpec(
     base_path="/measurements",
     scale_levels=(0, 1, 2),
 )
+
+MULTISCALE_SPECS: dict[SType, S3MultiscaleSpec] = {
+    # OLCI
+    SType.LFR: _FOUR_MS_LEVELS,
+    SType.LRR: _THREE_MS_LEVELS,
+    SType.EFR: _FOUR_MS_LEVELS,
+    SType.ERR: _THREE_MS_LEVELS,
+    # SLSTR
+    SType.LST: _THREE_MS_LEVELS,
+}
 
 
 def is_sentinel3_olci_dataset(group: zarr.Group) -> bool:
@@ -78,9 +91,9 @@ def is_sentinel3_olci_dataset(group: zarr.Group) -> bool:
     Detection is intentionally conservative: ``Sentinel3OlciRoot`` uses a
     closed member set and requires the standard EOPF root attrs, so a
     product with extra top-level groups or missing root metadata fails
-    validation and is treated as "not OLCI" (falling through to the generic
-    converter in the CLI). Users with such near-miss products should use the
-    explicit ``convert-s3-olci-optimized`` subcommand, which skips detection.
+    validation and is treated as "not OLCI". It covers OLCI only (there is
+    no SLSTR data-API model); the CLI and the CPM writer route all Sentinel-3
+    products with :func:`eopf_geozarr.cpm.routing.looks_like_sentinel3` instead.
     """
     try:
         model = Sentinel3OlciRoot.from_stored_metadata_json(read_documents(group))
@@ -97,7 +110,7 @@ def is_sentinel3_olci_dataset(group: zarr.Group) -> bool:
     return any(band in members for band in OLCI_MARKER_BANDS)
 
 
-def olci_native_multiscales(
+def s3_native_multiscales(
     spec: S3MultiscaleSpec,
     base_resolution_dataset: xr.Dataset,
     output_group: zarr.Group,
@@ -106,10 +119,10 @@ def olci_native_multiscales(
     enable_sharding: bool = True,
     compression_level: int = 3,
 ) -> dict[str, Any]:
-    """OLCI multiscales calculated on the native sensor grid.
+    """Sentinel-3 (OLCI and SLSTR LST) multiscales calculated on the native sensor grid.
 
     *bands* are the variables which will be block-averaged by `reduce_swath`, e.g.
-    ``OLCI_BANDS_BY_PRODUCT[product_type]`` -> pre-defined set of band names
+    ``S3_MS_BANDS_BY_PRODUCT[product_type]`` (the OLCI bands, or ``("lst",)`` for SLSTR LST).
     """
 
     base_path, scale_levels = spec.base_path, spec.scale_levels
@@ -217,7 +230,47 @@ def olci_native_multiscales(
     return dst_processed_groups
 
 
-def convert_olci_optimized(
+def fix_cpm__latlon_attrs(dataset: xr.Dataset) -> xr.Dataset:
+    """Make the ``latitude``/``longitude`` attributes consistent with each other.
+
+    Some CPM products ship only one of the two coordinates with its scaling
+    attributes. Every attribute present on only one coordinate is copied to the
+    other (if its in `_PACKING_ATTRS`); ``valid_min``/``valid_max`` get the target coordinate's own range
+    instead of the other coordinate's values.
+
+    Returns a shallow copy with the fixed attributes. Remove once the CPM
+    writes both coordinates consistently.
+    """
+    _PACKING_ATTRS = frozenset(
+        {"scale_factor", "add_offset", "fill_value", "_FillValue", "valid_min", "valid_max"}
+    )
+    _LATLON_VALID_RANGES = {
+        "latitude": {"valid_min": -90_000_000, "valid_max": 90_000_000},
+        "longitude": {"valid_min": -180_000_000, "valid_max": 180_000_000},
+    }
+    dataset = dataset.copy()
+    lat_attrs = dataset["latitude"].attrs
+    lon_attrs = dataset["longitude"].attrs
+
+    # compute both directions before mutating either dict
+    # also apply check for _PACKING_ATTRS to pre-filter to_fill
+    to_fill = (
+        ("latitude", lat_attrs, lon_attrs, (lon_attrs.keys() - lat_attrs.keys()) & _PACKING_ATTRS),
+        ("longitude", lon_attrs, lat_attrs, (lat_attrs.keys() - lon_attrs.keys()) & _PACKING_ATTRS),
+    )
+
+    # check if any of the attrs are not covered by the other one and only add log warning then
+    for name, target, source, missing in to_fill:
+        if missing:
+            log.warning("Applying CPM-related bug fix to add attrs", missing=missing, target=name)
+            valid_range = _LATLON_VALID_RANGES[name]
+            for key in missing:
+                target[key] = valid_range.get(key, source[key])
+
+    return dataset
+
+
+def convert_s3_optimized(
     dt_input: xr.DataTree,
     *,
     output_path: str,
@@ -225,12 +278,19 @@ def convert_olci_optimized(
     spatial_chunk: int = 1024,
     compression_level: int = 3,
 ) -> xr.DataTree:
-    """Convert a Sentinel-3 OLCI DataTree to an optimized GeoZarr store.
+    """Convert a Sentinel-3 OLCI or SLSTR DataTree to an optimized GeoZarr store.
+
+    Supported product types are ``OLCI_PRODUCTS`` (EFR, ERR, LFR, LRR) and
+    ``SLSTR_PRODUCTS`` (RBT, LST); any other type raises ``ValueError``. For the
+    types in ``MULTISCALE_SPECS`` (all OLCI products and LST) the ``/measurements``
+    group is written as a native-grid multiscale pyramid (``r0``, ``r1``, ...) of the
+    bands in ``S3_MS_BANDS_BY_PRODUCT``;
+    all other groups, including every RBT group, are rechunked and copied as they are.
 
     Unlike `convert_s2_optimized` and `create_generic_geozarr_dataset`, there is
     no ``scale_offset_codec`` option: the packed int32/uint32 variables (lat/lon,
     geometry angles) do not round-trip through the float32 decoding of the
-    scale_offset codecs, so OLCI is always written in the CF layout. The CPM
+    scale_offset codecs, so Sentinel-3 is always written in the CF layout. The CPM
     writer (`eopf_geozarr.cpm.writer`) rejects ``scale_offset_codec=True`` for
     this pipeline.
     """
@@ -240,12 +300,12 @@ def convert_olci_optimized(
     output_group: zarr.Group = zarr.open_group(output_path)
 
     product_type = SType.from_datatree(dt_input)
-    if product_type is None or product_type not in OLCI_PRODUCTS:
+    if product_type is None or (
+        product_type not in OLCI_PRODUCTS and product_type not in SLSTR_PRODUCTS
+    ):
         raise ValueError(
-            f"Need to have a fitting `product_type` to match `OLCI_PRODUCTS`. Current `product_type`=={product_type}"
+            f"Need to have a fitting `product_type` to match `OLCI_PRODUCTS` or `SLSTR_PRODUCTS`. Current `product_type`=={product_type}"
         )
-
-    s3_resolution = RESOLUTION_LEVEL[product_type]
 
     # rechunk everything
     for group_path in dt_input.groups:
@@ -281,18 +341,24 @@ def convert_olci_optimized(
         log.info("Copying original group", group_path=group_path)
 
         dataset = utils._rechunk_ds(base_dataset, spatial_chunk)
+
         is_measurement_group = group_path == "/measurements"
 
-        if is_measurement_group:
-            multiscale_spec = (
-                FR_REFLECTANCE_MULTISCALE if s3_resolution == "FR" else RR_REFLECTANCE_MULTISCALE
-            )
-            ms_measurement_processed_groups = olci_native_multiscales(
+        # this is a CPM fixing function call to also apply scaling to lat/lon coordinates if only a single one of them is scaled
+        # once cpm fixes this issue this function call should be removed
+        if is_measurement_group and {"latitude", "longitude"} <= dataset.coords.keys():
+            dataset = fix_cpm__latlon_attrs(dataset)
+
+        if is_measurement_group and product_type in MULTISCALE_SPECS:
+            # select the multiscale spec: resolution-dependent for OLCI; for SLSTR only LST has one (RBT has none)
+            multiscale_spec = MULTISCALE_SPECS[product_type]
+
+            ms_measurement_processed_groups = s3_native_multiscales(
                 multiscale_spec,
                 base_resolution_dataset=dataset,
                 output_group=output_group,
                 spatial_chunk=spatial_chunk,
-                bands=OLCI_BANDS_BY_PRODUCT[product_type],
+                bands=S3_MS_BANDS_BY_PRODUCT[product_type],
                 enable_sharding=enable_sharding,
                 compression_level=compression_level,
             )
