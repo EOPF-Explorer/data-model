@@ -120,6 +120,20 @@ def test_shard_along_band_dimension_for_large_array() -> None:
     assert result.get("shards") == (1, 384, 512)
 
 
+def test_create_uniform_encoding_skips_0dim_coord_array() -> None:
+    """0-dim coordinate arrays (such as spatial_ref) should be omitted from the application of `build_dataarray_encoding()`"""
+    ds = xr.Dataset(
+        data_vars={"band": (("x",), np.zeros(10))},
+        coords={
+            "x": np.arange(10),
+            "spatial_ref": ((), 0),
+        },
+    ).chunk({"x": 10})
+
+    encoding = create_uniform_encoding(ds, enable_sharding=True, chunk_and_shard_coords=True)
+    assert encoding["spatial_ref"] == {"compressors": ()}
+
+
 def test_create_uniform_encoding_mixes_sharded_and_unsharded_variables() -> None:
     """In one dataset, only the variables spanning several chunks are sharded."""
     ds = xr.Dataset(

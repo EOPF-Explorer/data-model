@@ -637,9 +637,12 @@ def stream_write_dataset(
 
     Args:
         dataset: Dataset to write
-        dataset_path: Output path for dataset
+        path: Output path for dataset
+        group: Zarr Group in which `dataset` will be written
         encoding: Encoding dictionary for variables
-        enable_sharding: Enable Zarr v3 sharding
+        add_geo_metadata: Boolean if geozarr spec metadata should be added to the group
+        rechunk_coordinates: Boolean if the coordinates of this group should be chunked and subsequentially be sharded
+        crs: CRS info to be added
         registration: `spatial:registration` of the grid, used with
             `add_geo_metadata` (see `write_dataset_geo_metadata`)
 

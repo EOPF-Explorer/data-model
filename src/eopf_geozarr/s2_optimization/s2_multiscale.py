@@ -414,7 +414,6 @@ def generic_multiscales(
                 enable_sharding=enable_sharding,
                 scale_offset_codec=scale_offset_codec,
                 compression_level=compression_level,
-                chunk_and_shard_coords=True,
             )
 
             # Write dataset
@@ -656,7 +655,6 @@ def create_multiscale_from_datatree(
                 enable_sharding=enable_sharding,
                 scale_offset_codec=scale_offset_codec,
                 compression_level=compression_level,
-                chunk_and_shard_coords=True,
             )
 
             # convert float64 arrays to float32. `xr.DataArray.astype` clears
@@ -676,7 +674,6 @@ def create_multiscale_from_datatree(
                 enable_sharding=enable_sharding,
                 scale_offset_codec=scale_offset_codec,
                 compression_level=compression_level,
-                chunk_and_shard_coords=True,
             )
 
         # Drop scalar (0-D) coordinates such as a source `band` label: the
