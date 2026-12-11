@@ -19,6 +19,7 @@ from eopf_geozarr.conversion.utils import (
     _resolve_asset_keys,
     extend_stac_discovery_metadata,
 )
+from eopf_geozarr.cpm.routing import _is_product_type_supported
 
 BURST_1 = "S01SIWSLC_X_IW1_258175"
 BURST_2 = "S01SIWSLC_X_IW3_258176"
@@ -187,10 +188,19 @@ def test_stype_from_cpm_product_type(product_type: str, expected: SType) -> None
     INVALID_CPM_PRODUCT_TYPES,
     ids=[p for p, _ in INVALID_CPM_PRODUCT_TYPES],
 )
-def test_invalid_stype_from_cpm_product_type(product_type: str, expected: SType) -> None:
-    """A tree opened from a CPM store has no name: `product:type` alone decides."""
+def test_stype_from_unsupported_cpm_product_type(product_type: str, expected: SType) -> None:
+    """A tree opened from a CPM store has no name: `product:type` alone decides its STzpe even if it is unsoupported."""
+    assert SType.from_datatree(tree_with(product_type)) is expected
+
+
+@pytest.mark.parametrize(
+    "product_type",
+    [p for p, _ in INVALID_CPM_PRODUCT_TYPES],
+)
+def test_errorraised_from_unsupported_cpm_product_type(product_type: str) -> None:
+    """Tests if the given unsupported product reallz throws an error."""
     with pytest.raises(ValueError, match="Not supporting"):
-        assert SType.from_datatree(tree_with(product_type)) is expected
+        _is_product_type_supported(product_type=product_type)
 
 
 @pytest.mark.parametrize(("name", "expected"), CPM_SUBROOT_NAMES, ids=map(_id, CPM_SUBROOT_NAMES))

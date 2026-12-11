@@ -59,6 +59,18 @@ _RBT_MARKER_GROUP = "anadir"
 
 
 def _is_product_type_supported(product_type: str) -> bool:
+    """
+    Checks if the product_tzpe is in the global variable of unsupported products. Returns a
+
+    Returns
+    ------
+    bool
+
+    Raises
+    ------
+    ValueError
+        When the declared product type is in ``UNSUPPORTED_PRODUCT_TYPES``.
+    """
     if product_type in UNSUPPORTED_PRODUCT_TYPES:
         raise ValueError(
             f"Not supporting {product_type} as its processing is limited by CPM bugs. "
@@ -81,11 +93,6 @@ def product_type_of(dtree: xr.DataTree) -> str | None:
     str | None
         The value of ``stac_discovery.properties["product:type"]`` (e.g.
         ``"S02MSIL1C"``), or None when the attribute chain is absent.
-
-    Raises
-    ------
-    ValueError
-        When the declared product type is in ``UNSUPPORTED_PRODUCT_TYPES``.
     """
     stac = dtree.attrs.get("stac_discovery")
     if not isinstance(stac, Mapping):
