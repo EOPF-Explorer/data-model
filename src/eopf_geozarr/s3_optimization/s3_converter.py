@@ -241,6 +241,9 @@ def fix_cpm__latlon_attrs(dataset: xr.Dataset) -> xr.Dataset:
     Returns a shallow copy with the fixed attributes. Remove once the CPM
     writes both coordinates consistently.
     """
+    _PACKING_ATTRS = frozenset(
+        {"scale_factor", "add_offset", "fill_value", "_FillValue", "valid_min", "valid_max"}
+    )
     _LATLON_VALID_RANGES = {
         "latitude": {"valid_min": -90_000_000, "valid_max": 90_000_000},
         "longitude": {"valid_min": -180_000_000, "valid_max": 180_000_000},
@@ -250,16 +253,17 @@ def fix_cpm__latlon_attrs(dataset: xr.Dataset) -> xr.Dataset:
     lon_attrs = dataset["longitude"].attrs
 
     # compute both directions before mutating either dict
+    # also apply check for _PACKING_ATTRS to pre-filter to_fill
     to_fill = (
-        ("latitude", lat_attrs, lon_attrs, lon_attrs.keys() - lat_attrs.keys()),
-        ("longitude", lon_attrs, lat_attrs, lat_attrs.keys() - lon_attrs.keys()),
+        ("latitude", lat_attrs, lon_attrs, (lon_attrs.keys() - lat_attrs.keys()) & _PACKING_ATTRS),
+        ("longitude", lon_attrs, lat_attrs, (lat_attrs.keys() - lon_attrs.keys()) & _PACKING_ATTRS),
     )
 
     # check if any of the attrs are not covered by the other one and only add log warning then
     for name, target, source, missing in to_fill:
-        valid_range = _LATLON_VALID_RANGES[name]
         if missing:
             log.warning("Applying CPM-related bug fix to add attrs", missing=missing, target=name)
+            valid_range = _LATLON_VALID_RANGES[name]
             for key in missing:
                 target[key] = valid_range.get(key, source[key])
 
