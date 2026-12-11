@@ -480,7 +480,12 @@ def generic_multiscales(
     if additional_attributes is not None:
         for level_path, level_ds in dst_processed_groups.items():
             for data_var in level_ds.data_vars:
-                level_ds[data_var].attrs.update(additional_attributes)
+                # dont update the attrs but instead setdefault
+                # for SCL: maintains CPM attributes if they are included at some point (if they have the same key)
+                attrs = level_ds[data_var].attrs
+                for k, v in additional_attributes.items():
+                    attrs.setdefault(k, v)
+
                 level_array = output_group[f"{level_path.lstrip('/')}/{data_var}"]
                 level_array.attrs.update(cast("dict[str, JSON]", additional_attributes))
 
