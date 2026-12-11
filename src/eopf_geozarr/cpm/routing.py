@@ -41,8 +41,7 @@ S3_PRODUCT_TYPE_PREFIXES = (
     "S03SLSLST",
     "S03SLSRBT",
 )
-#: CPM product types rejected by :func:`product_type_of` (and so by every
-#: pipeline): their conversion is blocked by known CPM bugs.
+#: CPM product types rejected by :func:`_is_product_type_supported`, their conversion is blocked by known CPM bugs.
 UNSUPPORTED_PRODUCT_TYPES = ("S03SLSFRP", "S01SIWOCN", "S01SEWOCN", "S01SWVOCN", "S01SSMOCN")
 
 #: Native Sentinel-2 resolution groups expected under measurements/reflectance.
@@ -58,13 +57,9 @@ _S3_MARKER_BANDS = ("oa01_radiance", "gifapar", "s1_radiance_an", "lst")
 _RBT_MARKER_GROUP = "anadir"
 
 
-def _is_product_type_supported(product_type: str) -> bool:
+def _is_product_type_supported(product_type: str) -> None:
     """
-    Checks if the product_tzpe is in the global variable of unsupported products. Returns a
-
-    Returns
-    ------
-    bool
+    Checks if the product_type is in the global variable of unsupported products.
 
     Raises
     ------
@@ -76,7 +71,6 @@ def _is_product_type_supported(product_type: str) -> bool:
             f"Not supporting {product_type} as its processing is limited by CPM bugs. "
             f"These not supported product_types include {UNSUPPORTED_PRODUCT_TYPES}"
         )
-    return True
 
 
 def product_type_of(dtree: xr.DataTree) -> str | None:
@@ -201,13 +195,15 @@ def select_pipeline(
         ``"s2-optimized"``, ``"s3-optimized"``, or ``"generic"`` (or ``force``
         when given, which may also be ``"generic-rechunker"``).
     """
+    # force should uncoditionally return, so its triggered before the product_type validation
+    if force is not None:
+        return force
+
     # check if product is supported by the current version of eopf-geozarr
     product_type = product_type_of(dtree)
     if product_type is not None:
         _is_product_type_supported(product_type=product_type)
 
-    if force is not None:
-        return force
     if looks_like_sentinel2(dtree):
         return "s2-optimized"
     if looks_like_sentinel3(dtree):
