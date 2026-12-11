@@ -241,9 +241,6 @@ def fix_cpm__latlon_attrs(dataset: xr.Dataset) -> xr.Dataset:
     Returns a shallow copy with the fixed attributes. Remove once the CPM
     writes both coordinates consistently.
     """
-    log.warning(
-        "Applying CPM-related bug fix to add scaling (and other attrs) to latitude/longitude attributes."
-    )
     _LATLON_VALID_RANGES = {
         "latitude": {"valid_min": -90_000_000, "valid_max": 90_000_000},
         "longitude": {"valid_min": -180_000_000, "valid_max": 180_000_000},
@@ -258,10 +255,13 @@ def fix_cpm__latlon_attrs(dataset: xr.Dataset) -> xr.Dataset:
         ("longitude", lon_attrs, lat_attrs, lat_attrs.keys() - lon_attrs.keys()),
     )
 
+    # check if any of the attrs are not covered by the other one and only add log warning then
     for name, target, source, missing in to_fill:
         valid_range = _LATLON_VALID_RANGES[name]
-        for key in missing:
-            target[key] = valid_range.get(key, source[key])
+        if missing:
+            log.warning("Applying CPM-related bug fix to add attrs", missing=missing, target=name)
+            for key in missing:
+                target[key] = valid_range.get(key, source[key])
 
     return dataset
 
