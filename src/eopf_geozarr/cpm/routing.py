@@ -58,6 +58,15 @@ _S3_MARKER_BANDS = ("oa01_radiance", "gifapar", "s1_radiance_an", "lst")
 _RBT_MARKER_GROUP = "anadir"
 
 
+def _is_product_type_supported(product_type: str) -> bool:
+    if product_type in UNSUPPORTED_PRODUCT_TYPES:
+        raise ValueError(
+            f"Not supporting {product_type} as its processing is limited by CPM bugs. "
+            f"These not supported product_types include {UNSUPPORTED_PRODUCT_TYPES}"
+        )
+    return True
+
+
 def product_type_of(dtree: xr.DataTree) -> str | None:
     """
     Return the CPM product type declared in the root STAC attributes, if any.
@@ -86,11 +95,6 @@ def product_type_of(dtree: xr.DataTree) -> str | None:
         return None
     product_type = properties.get("product:type")
     if isinstance(product_type, str):
-        if product_type in UNSUPPORTED_PRODUCT_TYPES:
-            raise ValueError(
-                f"Not supporting {product_type} as its processing is limited by CPM bugs. "
-                f"These not supported product_types include {UNSUPPORTED_PRODUCT_TYPES}"
-            )
         return product_type
     return None
 
@@ -190,6 +194,11 @@ def select_pipeline(
         ``"s2-optimized"``, ``"s3-optimized"``, or ``"generic"`` (or ``force``
         when given, which may also be ``"generic-rechunker"``).
     """
+    # check if product is supported by the current version of eopf-geozarr
+    product_type = product_type_of(dtree)
+    if product_type is not None:
+        _is_product_type_supported(product_type=product_type)
+
     if force is not None:
         return force
     if looks_like_sentinel2(dtree):

@@ -26,7 +26,7 @@ from .conversion.fs_utils import (
 )
 from .conversion.geozarr import get_zarr_group
 from .conversion.open_source import open_source_datatree
-from .cpm.routing import looks_like_sentinel3, product_type_of
+from .cpm.routing import _is_product_type_supported, looks_like_sentinel3, product_type_of
 
 if TYPE_CHECKING:
     from dask.distributed import Client
@@ -208,6 +208,9 @@ def convert_command(args: argparse.Namespace) -> None:
         product_type = product_type_of(dt)
         if args.verbose:
             log.info("Declared product type: %s", product_type)
+
+        if product_type is not None:
+            _is_product_type_supported(product_type=product_type)
 
         # Convert to GeoZarr compliant format
         log.info("Converting to GeoZarr compliant format...")
