@@ -235,7 +235,7 @@ def fix_cpm__latlon_attrs(dataset: xr.Dataset) -> xr.Dataset:
 
     Some CPM products ship only one of the two coordinates with its scaling
     attributes. Every attribute present on only one coordinate is copied to the
-    other; ``valid_min``/``valid_max`` get the target coordinate's own range
+    other (if its in `_PACKING_ATTRS`); ``valid_min``/``valid_max`` get the target coordinate's own range
     instead of the other coordinate's values.
 
     Returns a shallow copy with the fixed attributes. Remove once the CPM

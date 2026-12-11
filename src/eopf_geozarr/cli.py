@@ -203,7 +203,7 @@ def convert_command(args: argparse.Namespace) -> None:
             log.info("Available groups: %s", tuple(dt.children.keys()))
 
         # Reject product types whose conversion is blocked by CPM bugs (e.g. SLSTR FRP,
-        # S1 OCN) before any routing: `product_type_of` raises ValueError for them,
+        # S1 OCN) before any routing: `_is_product_type_supported` raises ValueError for them,
         # as it does in the CPM writer's routing.
         product_type = product_type_of(dt)
         if args.verbose:
@@ -1517,7 +1517,7 @@ def convert_s3_optimized_command(args: argparse.Namespace) -> None:
     """Execute the Sentinel-3 (OLCI, SLSTR) optimized conversion command.
 
     Unsupported product types (e.g. SLSTR FRP) raise ``ValueError`` in
-    ``convert_s3_optimized`` through ``product_type_of``.
+    ``convert_s3_optimized`` through ``_is_product_type_supported``.
     """
     if args.output_grid != "native":
         raise NotImplementedError(

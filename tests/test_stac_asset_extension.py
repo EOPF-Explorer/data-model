@@ -135,7 +135,7 @@ CPM_PRODUCT_TYPES: list[tuple[str, SType]] = [
 
 #: not accepted product_types raise an error now
 INVALID_CPM_PRODUCT_TYPES: list[tuple[str, SType]] = [
-    # CPM 3.0.0 conversion of the OCN product exsits but is faulty (no conversion of ows)
+    # CPM 3.0.0 conversion of the OCN product exsits but is faulty (no conversion of S1 OCN /osw)
     ("S01SIWOCN", SType.OCN),
     ("S01SEWOCN", SType.OCN),
     ("S01SWVOCN", SType.OCN),
@@ -189,7 +189,7 @@ def test_stype_from_cpm_product_type(product_type: str, expected: SType) -> None
     ids=[p for p, _ in INVALID_CPM_PRODUCT_TYPES],
 )
 def test_stype_from_unsupported_cpm_product_type(product_type: str, expected: SType) -> None:
-    """A tree opened from a CPM store has no name: `product:type` alone decides its STzpe even if it is unsoupported."""
+    """A tree opened from a CPM store has no name: `product:type` alone decides its SType even if it is unsoupported."""
     assert SType.from_datatree(tree_with(product_type)) is expected
 
 
@@ -252,7 +252,7 @@ def test_unknown_product_type_falls_back_to_variable_group_keys_and_warns() -> N
 def test_which_products_are_not_extended_yet(product_type: SType) -> None:
     """S3 SLSTR FRP and S1 OCN have no asset key rule: they reach the catch-all branch and raise `ValueError`.
 
-    In normal use they never get here, because `product_type_of` already rejects them as
+    In normal use they never get here, because `_is_product_type_supported` already rejects them as
     `UNSUPPORTED_PRODUCT_TYPES`.
     """
     attrs = stac_attrs({})
