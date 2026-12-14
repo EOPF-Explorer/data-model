@@ -230,15 +230,13 @@ class GeoZarrWriter(EOWriter):
         target_str = self._check_target(filename_or_obj)
         if mode == "w-" and Path(target_str).exists():
             raise EOStoreProductAlreadyExistsError(f"Product already exists in {target_str}")
-        selected_pipeline = select_pipeline(
+        force = self._resolve_forced_pipeline(
             dtree,
-            force=self._resolve_forced_pipeline(
-                dtree,
-                generic_rechunker=generic_rechunker,
-                s2_optimized=s2_optimized,
-                s3_optimized=s3_optimized,
-            ),
+            generic_rechunker=generic_rechunker,
+            s2_optimized=s2_optimized,
+            s3_optimized=s3_optimized,
         )
+        selected_pipeline = select_pipeline(dtree, force=force)
         resolved_spatial_chunk = (
             spatial_chunk
             if spatial_chunk is not None

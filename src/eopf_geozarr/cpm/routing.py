@@ -195,14 +195,18 @@ def select_pipeline(
         ``"s2-optimized"``, ``"s3-optimized"``, or ``"generic"`` (or ``force``
         when given, which may also be ``"generic-rechunker"``).
     """
-    # force should uncoditionally return, so its triggered before the product_type validation
-    if force is not None:
+    # stricter enforcment of allowing only None or generic through without a product_type_check
+    if force == "generic":
         return force
 
-    # check if product is supported by the current version of eopf-geozarr
+    # checking everything else for a valid product_type
     product_type = product_type_of(dtree)
     if product_type is not None:
         _is_product_type_supported(product_type=product_type)
+
+    # force should NOT uncoditionally return, so its triggered before the product_type validation
+    if force is not None:
+        return force
 
     if looks_like_sentinel2(dtree):
         return "s2-optimized"
