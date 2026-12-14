@@ -57,7 +57,7 @@ _S3_MARKER_BANDS = ("oa01_radiance", "gifapar", "s1_radiance_an", "lst")
 _RBT_MARKER_GROUP = "anadir"
 
 
-def _is_product_type_supported(product_type: str) -> None:
+def check_product_type_supported(product_type: str | None) -> None:
     """
     Checks if the product_type is in the global variable of unsupported products.
 
@@ -209,7 +209,7 @@ def select_pipeline(
     # checking everything else for a valid product_type
     product_type = product_type_of(dtree)
     if product_type is not None:
-        _is_product_type_supported(product_type=product_type)
+        check_product_type_supported(product_type=product_type)
 
     # force should NOT uncoditionally return, so its triggered before the product_type validation
     if force is not None:

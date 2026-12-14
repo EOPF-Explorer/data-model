@@ -478,3 +478,21 @@ def test_validate_write_options_checks_without_writing(tmp_path: pathlib.Path) -
         writer.validate_write_options({"not": "a path"})
     writer.validate_write_options(target, mode="w", spatial_chunk=512)
     assert not target.exists()
+
+
+@pytest.mark.parametrize("product_type", ["S03SLSFRP", "S01SIWOCN"])
+@pytest.mark.parametrize(
+    ("options", "match"),
+    [
+        ({}, "Not supporting"),  # auto-detection
+        ({"s3_optimized": True}, "Not supporting"),  # forced s3-optimized
+        ({"generic_rechunker": True}, "Not supporting"),  # forced generic-rechunker
+        ({"s2_optimized": False}, "requires the 'groups'"),  # forced generic skips the check
+    ],
+)
+def test_write_unsupported_product_type(tmp_path, product_type, options, match) -> None:
+    """Unsupported CPM product types are rejected before the target is touched, unless generic is forced."""
+    target = tmp_path / "out.zarr"
+    with pytest.raises(ValueError, match=match):
+        GeoZarrWriter().write(_tree_with_product_type(product_type), target, **options)
+    assert not target.exists()

@@ -26,7 +26,7 @@ from .conversion.fs_utils import (
 )
 from .conversion.geozarr import get_zarr_group
 from .conversion.open_source import open_source_datatree
-from .cpm.routing import _is_product_type_supported, looks_like_sentinel3, product_type_of
+from .cpm.routing import check_product_type_supported, looks_like_sentinel3, product_type_of
 
 if TYPE_CHECKING:
     from dask.distributed import Client
@@ -210,7 +210,7 @@ def convert_command(args: argparse.Namespace) -> None:
             log.info("Declared product type: %s", product_type)
 
         if product_type is not None:
-            _is_product_type_supported(product_type=product_type)
+            check_product_type_supported(product_type=product_type)
 
         # Convert to GeoZarr compliant format
         log.info("Converting to GeoZarr compliant format...")
@@ -1516,8 +1516,7 @@ def add_s3_optimization_commands(subparsers: argparse._SubParsersAction) -> None
 def convert_s3_optimized_command(args: argparse.Namespace) -> None:
     """Execute the Sentinel-3 (OLCI, SLSTR) optimized conversion command.
 
-    Unsupported product types (e.g. SLSTR FRP) raise ``ValueError`` in
-    ``convert_s3_optimized`` through ``_is_product_type_supported``.
+    Unsupported product types (e.g. SLSTR FRP) raise ``ValueError``.
     """
     if args.output_grid != "native":
         raise NotImplementedError(

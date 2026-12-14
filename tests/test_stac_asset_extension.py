@@ -19,7 +19,7 @@ from eopf_geozarr.conversion.utils import (
     _resolve_asset_keys,
     extend_stac_discovery_metadata,
 )
-from eopf_geozarr.cpm.routing import _is_product_type_supported
+from eopf_geozarr.cpm.routing import check_product_type_supported
 
 BURST_1 = "S01SIWSLC_X_IW1_258175"
 BURST_2 = "S01SIWSLC_X_IW3_258176"
@@ -200,7 +200,7 @@ def test_stype_from_unsupported_cpm_product_type(product_type: str, expected: ST
 def test_errorraised_from_unsupported_cpm_product_type(product_type: str) -> None:
     """Tests if the given unsupported product reallz throws an error."""
     with pytest.raises(ValueError, match="Not supporting"):
-        _is_product_type_supported(product_type=product_type)
+        check_product_type_supported(product_type=product_type)
 
 
 @pytest.mark.parametrize(("name", "expected"), CPM_SUBROOT_NAMES, ids=map(_id, CPM_SUBROOT_NAMES))

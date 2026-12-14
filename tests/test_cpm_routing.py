@@ -83,21 +83,21 @@ def test_select_pipeline(
             False,
             None,
             "generic-rechunker",
-        ),  # SLSTR FrP routes to "s3-optimized"
+        ),  # SLSTR OCN routes to "s3-optimized"
         (
             "S01SEWOCN",
             False,
             False,
             None,
             "generic-rechunker",
-        ),  # SLSTR FRP routes to "s3-optimized"
+        ),  # SLSTR OCN routes to "s3-optimized"
         (
             "S01SWVOCN",
             False,
             False,
             None,
             "generic-rechunker",
-        ),  # SLSTR FRP routes to "s3-optimized"
+        ),  # SLSTR OCN routes to "s3-optimized"
     ],
 )
 def test_selected_pipelines_are_not_allowed(
