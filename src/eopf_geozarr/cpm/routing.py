@@ -185,8 +185,9 @@ def select_pipeline(
     dtree : xr.DataTree
         Product root node.
     force : PipelineName, optional
-        When given, short-circuits auto-detection and returns this pipeline
-        unconditionally. None (default) auto-detects: Sentinel-2 first,
+        When given, skips auto-detection and returns this pipeline. Every
+        forced pipeline except ``"generic"`` still has to pass the
+        product-type check. None (default) auto-detects: Sentinel-2 first,
         then Sentinel-3, falling back to the generic pipeline.
 
     Returns
@@ -194,6 +195,12 @@ def select_pipeline(
     PipelineName
         ``"s2-optimized"``, ``"s3-optimized"``, or ``"generic"`` (or ``force``
         when given, which may also be ``"generic-rechunker"``).
+
+    Raises
+    ------
+    ValueError
+        When the declared product type is in ``UNSUPPORTED_PRODUCT_TYPES``
+        and ``force`` is not ``"generic"``.
     """
     # stricter enforcment of allowing only None or generic through without a product_type_check
     if force == "generic":
