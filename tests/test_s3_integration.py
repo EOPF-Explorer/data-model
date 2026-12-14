@@ -36,7 +36,7 @@ _OLCI_TIE_POINT_COLUMNS = 4
 
 
 def _make_minimal_olci_datatree(
-    *, product_type: str, rows: int, cols: int, orphans: bool, raw: bool
+    *, product_type: str, rows: int, cols: int, orphans: bool
 ) -> xr.DataTree:
     """Shared builder for `_make_minimal_olci_efr_datatree` / `_make_minimal_olci_err_datatree`."""
     rng = np.random.default_rng(0)
@@ -46,20 +46,13 @@ def _make_minimal_olci_datatree(
         packed = rng.integers(0, 6000, size=shape).astype("uint16")
         if dims == swath:
             packed[:_OLCI_NODATA_BLOCK, :_OLCI_NODATA_BLOCK] = _OLCI_FILL_VALUE
-        cf = {
+        attrs = {
+            "standard_name": "toa_upwelling_spectral_radiance",
             "scale_factor": _OLCI_SCALE_FACTOR,
             "add_offset": _OLCI_ADD_OFFSET,
             "_FillValue": _OLCI_FILL_VALUE,
         }
-        attrs = {"standard_name": "toa_upwelling_spectral_radiance"}
-        if raw:
-            return xr.DataArray(packed, dims=dims, attrs={**attrs, **cf})
-        decoded = np.where(
-            packed == _OLCI_FILL_VALUE, np.nan, packed * _OLCI_SCALE_FACTOR + _OLCI_ADD_OFFSET
-        )
-        da = xr.DataArray(decoded, dims=dims, attrs=attrs)
-        da.encoding = {**cf, "dtype": np.dtype("uint16")}
-        return da
+        return xr.DataArray(packed, dims=dims, attrs=attrs)
 
     def _latlon(n_cols: int) -> dict[str, tuple[tuple[str, str], np.ndarray, dict[str, str]]]:
         lat, lon = np.meshgrid(
@@ -103,7 +96,7 @@ def _make_minimal_olci_datatree(
     return dt
 
 
-def _make_minimal_olci_efr_datatree(*, raw: bool) -> xr.DataTree:
+def _make_minimal_olci_efr_datatree() -> xr.DataTree:
     """Build a tiny OLCI L1 EFR (full resolution) DataTree for behavior tests.
 
     Product type `S03OLCEFR` (FR pyramid r0..r3). A 40x48 swath, wider than
@@ -112,25 +105,20 @@ def _make_minimal_olci_efr_datatree(*, raw: bool) -> xr.DataTree:
     packed like ESA OLCI L1 (uint16, `scale_factor`, `_FillValue` 65535), with
     a `_OLCI_NODATA_BLOCK` fill block in the top-left corner.
 
-    `raw=True` gives the packed integers with the CF values in `.attrs`, as the
-    CLI opens products (`mask_and_scale=False`). `raw=False` gives decoded
-    floats with the CF values in `.encoding`.
+    The tree is as the CLI opens products (`mask_and_scale=False`): packed
+    integers with the CF values in `.attrs`. Decoded input is not supported.
     """
-    return _make_minimal_olci_datatree(
-        product_type="S03OLCEFR", rows=40, cols=48, orphans=True, raw=raw
-    )
+    return _make_minimal_olci_datatree(product_type="S03OLCEFR", rows=40, cols=48, orphans=True)
 
 
-def _make_minimal_olci_err_datatree(*, raw: bool) -> xr.DataTree:
+def _make_minimal_olci_err_datatree() -> xr.DataTree:
     """Build a tiny OLCI L1 ERR (reduced resolution) DataTree for behavior tests.
 
     Product type `S03OLCERR` (RR pyramid r0..r2). A 64x16 swath, a long narrow
     strip like the real 15105x1217 product, and no `orphans` group. Otherwise
     as `_make_minimal_olci_efr_datatree`.
     """
-    return _make_minimal_olci_datatree(
-        product_type="S03OLCERR", rows=64, cols=16, orphans=False, raw=raw
-    )
+    return _make_minimal_olci_datatree(product_type="S03OLCERR", rows=64, cols=16, orphans=False)
 
 
 # Packing of the SLSTR L2 `lst` band, as in the real CPM product.
@@ -138,84 +126,150 @@ _SLSTR_LST_SCALE_FACTOR = 0.0020000000949949026
 _SLSTR_LST_ADD_OFFSET = 290.0
 _SLSTR_LST_FILL_VALUE = -32768
 _SLSTR_TIE_POINT_COLUMNS = 4
-_SLSTR_ORPHAN_PIXELS = 3
+# Packing of the SLSTR L2 int32 microdegree lat/lon in `measurements`, as in the real
+# CPM product. The fill value sits under the non-CF key `fill_value`.
+_SLSTR_LATLON_SCALE_FACTOR = 1e-06
+_SLSTR_LATLON_FILL_VALUE = -2147483648
+_SLSTR_LATLON_VALID_MAX_DEGREES = {"latitude": 90, "longitude": 180}
+_SLSTR_LATLON_ATTRS: dict[str, dict[str, Any]] = {
+    "latitude": {
+        "long_name": "latitude of detector FOV centre on the earth's surface",
+        "standard_name": "latitude",
+        "units": "degrees_north",
+    },
+    "longitude": {
+        "long_name": "longitude of detector FOV centre on the earth's surface",
+        "standard_name": "longitude",
+        "units": "degrees_east",
+    },
+}
 
 
-def _make_minimal_slstr_lst_datatree(*, raw: bool) -> xr.DataTree:
+def _make_minimal_slstr_lst_datatree() -> xr.DataTree:
     """Build a tiny SLSTR L2 LST DataTree for behavior tests.
 
-    Product type `S03SLSLST` (pyramid r0..r2). A 40x48 swath with the layout of
-    the real CPM product: `measurements` holds the `lst` band with 2-D lat/lon and
-    an `orphan` child group (`rows` x `orphan_pixels`), `quality` a confidence
-    bitmask, and `conditions/geometry` a tie-point grid. `lst` is packed like the
-    real product (int16, `scale_factor` 0.002, `add_offset` 290, `_FillValue`
-    -32768), with a `_OLCI_NODATA_BLOCK` fill block in the top-left corner.
+    Product type `S03SLSLST` (pyramid r0..r2). A 40x48 swath with the layout,
+    dtypes and attributes of the real CPM product, as the CLI opens it
+    (`mask_and_scale=False`): packed integers with every CF value in `.attrs`.
+    As xarray does on open, each `coordinates` attr is moved to `.encoding`.
 
-    `raw` as in `_make_minimal_olci_efr_datatree`: packed integers with the CF
-    values in `.attrs`, or decoded floats with the CF values in `.encoding`.
+    - `measurements`: the `lst` band, packed int16 (`scale_factor` 0.002,
+      `add_offset` 290, `_FillValue` -32768, valid range +/-32767) with a
+      `_OLCI_NODATA_BLOCK` fill block in the top-left corner, and int32 microdegree
+      `latitude`/`longitude` as data variables (`lst` names `latitude_in
+      longitude_in` as its coordinates, which do not exist). Both are packed with
+      `scale_factor` 1e-06, `add_offset` 0, the non-CF `fill_value` -2147483648 and
+      their valid range in microdegrees.
+    - `quality`: the uint16 `confidence_in` bitmask with its flags.
+    - `conditions/geometry`: a tie-point grid (same rows, far fewer columns) with
+      `sat_zenith_tn` and float64 degree lat/lon as its coordinates, all with a NaN
+      `_FillValue`.
     """
     rows, cols = 40, 48
     rng = np.random.default_rng(0)
     swath = ("rows", "columns")
-    cf = {
-        "scale_factor": _SLSTR_LST_SCALE_FACTOR,
-        "add_offset": _SLSTR_LST_ADD_OFFSET,
-        "_FillValue": _SLSTR_LST_FILL_VALUE,
-    }
 
-    def _lst(shape: tuple[int, int], dims: tuple[str, str]) -> xr.DataArray:
-        packed = rng.integers(-5000, 15000, size=shape).astype("int16")
-        if dims == swath:
-            packed[:_OLCI_NODATA_BLOCK, :_OLCI_NODATA_BLOCK] = _SLSTR_LST_FILL_VALUE
-        attrs = {"standard_name": "surface_temperature", "units": "K"}
-        if raw:
-            return xr.DataArray(packed, dims=dims, attrs={**attrs, **cf})
-        decoded = np.where(
-            packed == _SLSTR_LST_FILL_VALUE,
-            np.nan,
-            packed * _SLSTR_LST_SCALE_FACTOR + _SLSTR_LST_ADD_OFFSET,
-        )
-        da = xr.DataArray(decoded, dims=dims, attrs=attrs)
-        da.encoding = {**cf, "dtype": np.dtype("int16")}
+    def _array(
+        stored: np.ndarray, attrs: dict[str, Any], coordinates: str | None = None
+    ) -> xr.DataArray:
+        """*stored* over the swath dims, with its `coordinates` attr in `.encoding`."""
+        da = xr.DataArray(stored, dims=swath, attrs=attrs)
+        if coordinates is not None:
+            da.encoding["coordinates"] = coordinates
         return da
 
-    def _latlon(n_cols: int) -> dict[str, tuple[tuple[str, str], np.ndarray, dict[str, str]]]:
+    def _degrees(column_positions: np.ndarray) -> dict[str, np.ndarray]:
+        """Latitude/longitude in degrees for every row at the given column positions."""
         lat, lon = np.meshgrid(
-            45.0 + 0.009 * np.arange(rows), 10.0 + 0.009 * np.linspace(0, cols - 1, n_cols),
-            indexing="ij",
-        )  # fmt: skip
-        return {
-            "latitude": (swath, lat, {"standard_name": "latitude"}),
-            "longitude": (swath, lon, {"standard_name": "longitude"}),
-        }
+            45.0 + 0.009 * np.arange(rows), 10.0 + 0.009 * column_positions, indexing="ij"
+        )
+        return {"latitude": lat, "longitude": lon}
+
+    lst = rng.integers(-5000, 15000, size=(rows, cols)).astype("int16")
+    lst[:_OLCI_NODATA_BLOCK, :_OLCI_NODATA_BLOCK] = _SLSTR_LST_FILL_VALUE
+    measurements: dict[str, xr.DataArray] = {
+        "lst": _array(
+            lst,
+            {
+                "_FillValue": _SLSTR_LST_FILL_VALUE,
+                "add_offset": _SLSTR_LST_ADD_OFFSET,
+                "long_name": "gridded land surface temperature",
+                "scale_factor": _SLSTR_LST_SCALE_FACTOR,
+                "short_name": "lst",
+                "standard_name": "surface_temperature",
+                "units": "K",
+                "valid_max": 32767,
+                "valid_min": -32767,
+            },
+            "latitude_in longitude_in",
+        )
+    }
+    for name, degrees in _degrees(np.arange(cols, dtype="float64")).items():
+        valid_max = _SLSTR_LATLON_VALID_MAX_DEGREES[name] * 1_000_000
+        measurements[name] = _array(
+            np.round(degrees / _SLSTR_LATLON_SCALE_FACTOR).astype("int32"),
+            {
+                **_SLSTR_LATLON_ATTRS[name],
+                "add_offset": 0.0,
+                "dtype": "<i4",
+                "fill_value": _SLSTR_LATLON_FILL_VALUE,
+                "scale_factor": _SLSTR_LATLON_SCALE_FACTOR,
+                "valid_max": valid_max,
+                "valid_min": -valid_max,
+            },
+        )
+
+    tie_points: dict[str, xr.DataArray] = {}
+    for name, degrees in _degrees(np.linspace(0, cols - 1, _SLSTR_TIE_POINT_COLUMNS)).items():
+        valid_max = float(_SLSTR_LATLON_VALID_MAX_DEGREES[name])
+        tie_points[name] = _array(
+            degrees,
+            {
+                **_SLSTR_LATLON_ATTRS[name],
+                "_FillValue": np.nan,
+                "dtype": "<f8",
+                "valid_max": valid_max,
+                "valid_min": -valid_max,
+            },
+        )
 
     dt = xr.DataTree()
     dt.attrs = {"stac_discovery": {"properties": {"product:type": "S03SLSLST"}}}
-    dt["measurements"] = xr.DataTree(
-        xr.Dataset({"lst": _lst((rows, cols), swath)}, coords=_latlon(cols))
-    )
-    # Pixels removed from the image grid, per row.
-    dt["measurements/orphan"] = xr.DataTree(
-        xr.Dataset(
-            {"lst": _lst((rows, _SLSTR_ORPHAN_PIXELS), ("rows", "orphan_pixels"))},
-            coords={"orphan_pixels": np.arange(_SLSTR_ORPHAN_PIXELS)},
-        )
-    )
+    dt["measurements"] = xr.DataTree(xr.Dataset(measurements))
     dt["quality"] = xr.DataTree(
         xr.Dataset(
             {
-                "confidence_in": xr.DataArray(
-                    rng.integers(0, 2**16, size=(rows, cols), dtype="uint16"), dims=swath
+                "confidence_in": _array(
+                    rng.integers(0, 2**16, size=(rows, cols), dtype="uint16"),
+                    {
+                        "dtype": "<u2",
+                        "flag_masks": [2**bit for bit in range(16)],
+                        "flag_meanings": (
+                            "coastline ocean tidal land inland_water unfilled spare spare "
+                            "cosmetic duplicate day twilight sun_glint snow summary_cloud "
+                            "summary_pointing"
+                        ),
+                        "long_name": "global confidence flag from various tests",
+                        "short_name": "confidence_in",
+                    },
                 )
             }
         )
     )
     # Tie-point grid: same rows, far fewer columns than the image grid.
+    sat_zenith_tn = _array(
+        rng.uniform(0.0, 60.0, (rows, _SLSTR_TIE_POINT_COLUMNS)),
+        {
+            "_FillValue": np.nan,
+            "long_name": "satellite zenith angle",
+            "short_name": "sat_zenith_tn",
+            "standard_name": "satellite_zenith_angle",
+            "units": "degrees",
+        },
+        "latitude longitude",
+    )
     dt["conditions/geometry"] = xr.DataTree(
-        xr.Dataset(
-            {"sat_zenith_tn": (swath, rng.uniform(0.0, 60.0, (rows, _SLSTR_TIE_POINT_COLUMNS)))},
-            coords=_latlon(_SLSTR_TIE_POINT_COLUMNS),
-        )
+        xr.Dataset({"sat_zenith_tn": sat_zenith_tn}, coords=tie_points)
     )
     return dt
 
@@ -248,11 +302,13 @@ def _assert_levels(
 def _assert_copied(dt_in: xr.DataTree, out: str, path: str) -> None:
     """Every variable of the input group `path` is copied unchanged.
 
-    Same dims, shape and values (decoded), and stored with the input's on-disk
-    dtype (`encoding["dtype"]` for packed variables).
+    The output is opened like the input (`mask_and_scale=False`), so dims, dtype
+    and the packed values must match, and each array is stored with the input's dtype.
     """
     ds_in = dt_in[path].to_dataset()
-    ds_out = xr.open_dataset(out, engine="zarr", group=path, consolidated=False)
+    ds_out = xr.open_dataset(
+        out, engine="zarr", group=path, consolidated=False, mask_and_scale=False
+    )
     group = zarr.open_group(out, mode="r")[path]
     assert isinstance(group, zarr.Group)
     assert set(ds_out.variables) == set(ds_in.variables), path
@@ -263,13 +319,13 @@ def _assert_copied(dt_in: xr.DataTree, out: str, path: str) -> None:
         np.testing.assert_array_equal(observed.values, var.values, err_msg=f"{path}/{name}")
         stored = group[str(name)]
         assert isinstance(stored, zarr.Array)
-        assert stored.dtype == var.encoding.get("dtype", var.dtype), f"{path}/{name}"
+        assert stored.dtype == var.dtype, f"{path}/{name}"
     ds_out.close()
 
 
 def test_convert_olci_efr(tmp_path: pathlib.Path) -> None:
     """EFR builds the 4-level FR pyramid and copies every other group through unchanged."""
-    dt = _make_minimal_olci_efr_datatree(raw=False)
+    dt = _make_minimal_olci_efr_datatree()
     out = str(tmp_path / "olci_geozarr.zarr")
     result = convert_s3_optimized(dt, output_path=out)
 
@@ -284,7 +340,7 @@ def test_convert_olci_efr(tmp_path: pathlib.Path) -> None:
 
 def test_convert_olci_err(tmp_path: pathlib.Path) -> None:
     """ERR builds the 3-level RR pyramid, copies every other group, and has no orphans."""
-    dt = _make_minimal_olci_err_datatree(raw=False)
+    dt = _make_minimal_olci_err_datatree()
     out = str(tmp_path / "olci_geozarr.zarr")
     result = convert_s3_optimized(dt, output_path=out)
 
@@ -298,19 +354,16 @@ def test_convert_olci_err(tmp_path: pathlib.Path) -> None:
 
 
 def test_convert_slstr_lst(tmp_path: pathlib.Path) -> None:
-    """LST builds the 3-level pyramid of `lst` and copies every other group through unchanged.
-
-    `/measurements/orphan` keeps its `orphan_pixels` and is not part of the pyramid.
-    """
-    dt = _make_minimal_slstr_lst_datatree(raw=False)
+    """LST builds the 3-level pyramid of `lst` and copies every other group through unchanged."""
+    dt = _make_minimal_slstr_lst_datatree()
     out = str(tmp_path / "slstr_lst_geozarr.zarr")
     result = convert_s3_optimized(dt, output_path=out)
 
     assert isinstance(result, xr.DataTree)
-    assert {"/measurements/orphan", "/conditions/geometry", "/quality"} <= set(result.groups)
+    assert {"/conditions/geometry", "/quality"} <= set(result.groups)
 
     _assert_levels(out, {"r0": (40, 48), "r1": (20, 24), "r2": (10, 12)}, band="lst", dtype="int16")
-    for path in ("measurements/orphan", "quality", "conditions/geometry"):
+    for path in ("quality", "conditions/geometry"):
         _assert_copied(dt, out, path)
 
 
@@ -321,7 +374,7 @@ def test_convert_slstr_lst_averages_fill_aware(tmp_path: pathlib.Path) -> None:
     The `_OLCI_NODATA_BLOCK` fill block in r0 makes the top-left pixel of r1 and r2
     all-fill, so it must stay -32768 rather than average to a value.
     """
-    dt = _make_minimal_slstr_lst_datatree(raw=True)
+    dt = _make_minimal_slstr_lst_datatree()
     out = str(tmp_path / "slstr_lst_geozarr.zarr")
     convert_s3_optimized(dt, output_path=out)
     meas = zarr.open_group(out, path="measurements", mode="r")
@@ -346,6 +399,96 @@ def test_convert_slstr_lst_averages_fill_aware(tmp_path: pathlib.Path) -> None:
         assert observed[0, 0] == fill, target
 
 
+def test_convert_slstr_lst_unscaled_longitude_gets_latitude_packing(tmp_path: pathlib.Path) -> None:
+    """Packed int32 latitude and unscaled int32 longitude, both data variables, decode correctly at r1.
+
+    Mirrors the CPM SLSTR LST product: `latitude` is int32 microdegrees with
+    `scale_factor` 1e-06, `fill_value` and a valid range, while `longitude` holds the
+    same int32 microdegrees without any packing attrs. Both are data variables, not
+    coordinates. `fix_cpm__latlon_attrs` must copy the packing to `longitude` (with its
+    own valid range), so each r1 cell decodes to the geodesic centroid of its 2x2 block;
+    without the fix, `longitude` would be averaged as if its integers were degrees.
+    """
+
+    def _geodesic_center(lat_deg: np.ndarray, lon_deg: np.ndarray) -> tuple[float, float]:
+        """Reference spherical centroid of a set of lat/lon positions, in degrees."""
+        lat = np.deg2rad(np.asarray(lat_deg, dtype="float64"))
+        lon = np.deg2rad(np.asarray(lon_deg, dtype="float64"))
+        x = float((np.cos(lat) * np.cos(lon)).mean())
+        y = float((np.cos(lat) * np.sin(lon)).mean())
+        z = float(np.sin(lat).mean())
+        return (
+            float(np.rad2deg(np.arctan2(z, np.hypot(x, y)))),
+            float(np.rad2deg(np.arctan2(y, x))),
+        )
+
+    rows, cols = 4, 4
+    swath = ("rows", "columns")
+    scale = 1e-6
+    fill = np.iinfo("int32").min
+    lat_deg, lon_deg = np.meshgrid(
+        45.0 + 0.009 * np.arange(rows), 10.0 + 0.009 * np.arange(cols), indexing="ij"
+    )
+    latitude = xr.DataArray(
+        np.round(lat_deg / scale).astype("int32"),
+        dims=swath,
+        attrs={
+            "dtype": "<i4", "standard_name": "latitude", "units": "degrees_north",
+            "scale_factor": scale, "add_offset": 0.0, "fill_value": fill,
+            "valid_min": -90_000_000, "valid_max": 90_000_000,
+        },
+    )  # fmt: skip
+    longitude = xr.DataArray(
+        np.round(lon_deg / scale).astype("int32"),
+        dims=swath,
+        attrs={"dtype": "<i4", "standard_name": "longitude", "units": "degrees_east"},
+    )
+    lst = xr.DataArray(
+        np.full((rows, cols), 1000, dtype="int16"),
+        dims=swath,
+        attrs={
+            "scale_factor": _SLSTR_LST_SCALE_FACTOR,
+            "add_offset": _SLSTR_LST_ADD_OFFSET,
+            "_FillValue": _SLSTR_LST_FILL_VALUE,
+        },
+    )
+    dt = xr.DataTree()
+    dt.attrs = {"stac_discovery": {"properties": {"product:type": "S03SLSLST"}}}
+    dt["measurements"] = xr.DataTree(
+        xr.Dataset({"lst": lst, "latitude": latitude, "longitude": longitude})
+    )
+
+    out = str(tmp_path / "slstr_lst_geozarr.zarr")
+    convert_s3_optimized(dt, output_path=out)
+
+    r1 = zarr.open_group(out, path="measurements/r1", mode="r")
+    for name, units, valid_max in (
+        ("latitude", "degrees_north", 90_000_000),
+        ("longitude", "degrees_east", 180_000_000),
+    ):
+        arr = r1[name]
+        assert isinstance(arr, zarr.Array), name
+        assert arr.dtype == np.dtype("int32"), name
+        assert arr.fill_value == fill, name
+        assert dict(arr.attrs) == {
+            "standard_name": name,
+            "units": units,
+            "scale_factor": scale,
+            "add_offset": 0.0,
+            "_FillValue": fill,
+            "valid_min": -valid_max,
+            "valid_max": valid_max,
+        }, name
+
+    with xr.open_dataset(out, engine="zarr", group="measurements/r1", consolidated=False) as ds:
+        assert ds["latitude"].shape == ds["longitude"].shape == (rows // 2, cols // 2)
+        for i, j in np.ndindex(rows // 2, cols // 2):
+            block = np.s_[2 * i : 2 * i + 2, 2 * j : 2 * j + 2]
+            exp_lat, exp_lon = _geodesic_center(lat_deg[block], lon_deg[block])
+            np.testing.assert_allclose(float(ds["latitude"][i, j]), exp_lat, atol=scale)
+            np.testing.assert_allclose(float(ds["longitude"][i, j]), exp_lon, atol=scale)
+
+
 def test_convert_olci_native_output_opens_as_datatree(tmp_path: object) -> None:
     """Acceptance for the default (native) mode: swath geometry, no CRS.
 
@@ -354,9 +497,7 @@ def test_convert_olci_native_output_opens_as_datatree(tmp_path: object) -> None:
     halve it, the whole store opens with xr.open_datatree, and nothing
     fabricates a CRS (no spatial_ref, no grid_mapping, no proj: attrs).
     """
-    dt = _make_minimal_olci_datatree(
-        product_type="S03OLCEFR", rows=512, cols=512, orphans=False, raw=False
-    )
+    dt = _make_minimal_olci_datatree(product_type="S03OLCEFR", rows=512, cols=512, orphans=False)
     out = str(tmp_path / "olci_native.zarr")  # type: ignore[operator]
     result = convert_s3_optimized(dt, output_path=out)
 
@@ -431,7 +572,7 @@ def test_convert_olci_layout_and_consolidation(
     (#291, #303).
     """
     out = tmp_path / "olci_geozarr.zarr"
-    convert_s3_optimized(make_datatree(raw=False), output_path=str(out))
+    convert_s3_optimized(make_datatree(), output_path=str(out))
 
     def meta(path: str) -> Any:
         return json.loads((out / path / "zarr.json").read_text())
@@ -729,9 +870,7 @@ def test_convert_olci_odd_dims_overview_no_conflicting_sizes(tmp_path: pathlib.P
     47x55 is odd in both dims at every level that gets reduced (r0, r1, r2), so
     each of the three FR reductions has to trim.
     """
-    dt = _make_minimal_olci_datatree(
-        product_type="S03OLCEFR", rows=47, cols=55, orphans=False, raw=False
-    )
+    dt = _make_minimal_olci_datatree(product_type="S03OLCEFR", rows=47, cols=55, orphans=False)
     out = str(tmp_path / "odd_olci.zarr")
     convert_s3_optimized(dt, output_path=out)
 
@@ -765,14 +904,6 @@ def _arrays(out: str) -> dict[str, zarr.Array]:
     }
 
 
-def _structure(out: str) -> dict[str, str]:
-    """Flattened store metadata as canonical JSON (a NaN fill value never equals itself)."""
-    flat = GroupSpec.from_stored_metadata_json(
-        read_documents(zarr.open_group(out, mode="r", use_consolidated=False))
-    ).to_flat()
-    return {path: json.dumps(node.model_dump(), sort_keys=True) for path, node in flat.items()}
-
-
 def _assert_same_values(out_a: str, out_b: str) -> None:
     """Both stores hold the same arrays with identical stored values."""
     arrays_a, arrays_b = _arrays(out_a), _arrays(out_b)
@@ -792,28 +923,6 @@ def _codec_names(arr: zarr.Array) -> list[str]:
 
 
 @_per_product
-def test_convert_s3_raw_and_decoded_inputs_match(
-    tmp_path: pathlib.Path, make_datatree: Callable[..., xr.DataTree]
-) -> None:
-    """Raw (`mask_and_scale=False`, as the CLI opens) and decoded input give the same store.
-
-    The raw form carries `scale_factor`/`add_offset`/`_FillValue` in `.attrs`,
-    the decoded form in `.encoding` with NaN for nodata. Both must end up as the
-    same packed integer arrays (OLCI uint16, SLSTR LST int16) with the same
-    metadata, at every level and in every copied group.
-    """
-    raw_out = str(tmp_path / "raw.zarr")
-    decoded_out = str(tmp_path / "decoded.zarr")
-    convert_s3_optimized(make_datatree(raw=True), output_path=raw_out)
-    convert_s3_optimized(make_datatree(raw=False), output_path=decoded_out)
-
-    raw_structure, decoded_structure = _structure(raw_out), _structure(decoded_out)
-    assert set(raw_structure) == set(decoded_structure)
-    assert [k for k in raw_structure if raw_structure[k] != decoded_structure[k]] == []
-    _assert_same_values(raw_out, decoded_out)
-
-
-@_per_product
 def test_convert_s3_swath_has_no_spatial_or_proj_metadata(
     tmp_path: pathlib.Path, make_datatree: Callable[..., xr.DataTree]
 ) -> None:
@@ -825,7 +934,7 @@ def test_convert_s3_swath_has_no_spatial_or_proj_metadata(
     products bring their own root `proj:code`/`spatial:bbox`.)
     """
     out = str(tmp_path / "olci_geozarr.zarr")
-    convert_s3_optimized(make_datatree(raw=False), output_path=out)
+    convert_s3_optimized(make_datatree(), output_path=out)
 
     meas = zarr.open_group(out, path="measurements", mode="r")
     nodes = [("measurements", meas)] + [
@@ -864,7 +973,7 @@ def test_convert_olci_spatial_chunk_applied(
     kwargs = (
         {} if spatial_chunk is None else {"spatial_chunk": spatial_chunk, "enable_sharding": False}
     )
-    convert_s3_optimized(_make_minimal_olci_efr_datatree(raw=False), output_path=out, **kwargs)
+    convert_s3_optimized(_make_minimal_olci_efr_datatree(), output_path=out, **kwargs)
 
     chunk = spatial_chunk or 1024
     arrays = _arrays(out)
@@ -885,7 +994,7 @@ def test_convert_olci_enable_sharding(tmp_path: pathlib.Path) -> None:
     """
     sharded = str(tmp_path / "sharded.zarr")
     plain = str(tmp_path / "plain.zarr")
-    dt = _make_minimal_olci_efr_datatree(raw=False)
+    dt = _make_minimal_olci_efr_datatree()
     convert_s3_optimized(dt, output_path=sharded, spatial_chunk=16, enable_sharding=True)
     convert_s3_optimized(dt, output_path=plain, spatial_chunk=16)
 

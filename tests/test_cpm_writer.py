@@ -131,7 +131,7 @@ def test_write_olci_efr_end_to_end(tmp_path: pathlib.Path) -> None:
     Uses ``_make_minimal_olci_datatree``, unbacked by any zarr store -- the same
     shape the CPM SAFE reader hands writers. Generates overviews r0, r1, r2, r3
     """
-    dtree = _make_minimal_olci_efr_datatree(raw=True)
+    dtree = _make_minimal_olci_efr_datatree()
     target = tmp_path / "output.zarr"
 
     write_datatree(dtree, target, engine=ENGINE_NAME)
@@ -151,7 +151,7 @@ def test_write_olci_err_end_to_end(tmp_path: pathlib.Path) -> None:
     Uses ``_make_minimal_olci_datatree``, unbacked by any zarr store -- the same
     shape the CPM SAFE reader hands writers. Generates overviews r0, r1, r2
     """
-    dtree = _make_minimal_olci_err_datatree(raw=True)
+    dtree = _make_minimal_olci_err_datatree()
     target = tmp_path / "output.zarr"
 
     write_datatree(dtree, target, engine=ENGINE_NAME)
@@ -167,7 +167,7 @@ def test_write_olci_err_end_to_end(tmp_path: pathlib.Path) -> None:
 
 def test_write_olci_efr_forced_pipeline(tmp_path: pathlib.Path) -> None:
     """s3_optimized=True selects the OLCI pipeline explicitly."""
-    dtree = _make_minimal_olci_efr_datatree(raw=True)
+    dtree = _make_minimal_olci_efr_datatree()
     target = tmp_path / "output.zarr"
 
     write_datatree(dtree, target, engine=ENGINE_NAME, s3_optimized=True)
@@ -178,7 +178,7 @@ def test_write_olci_efr_forced_pipeline(tmp_path: pathlib.Path) -> None:
 
 def test_write_olci_err_forced_pipeline(tmp_path: pathlib.Path) -> None:
     """s3_optimized=True selects the OLCI pipeline explicitly."""
-    dtree = _make_minimal_olci_err_datatree(raw=True)
+    dtree = _make_minimal_olci_err_datatree()
     target = tmp_path / "output.zarr"
 
     write_datatree(dtree, target, engine=ENGINE_NAME, s3_optimized=True)
@@ -190,7 +190,7 @@ def test_write_olci_err_forced_pipeline(tmp_path: pathlib.Path) -> None:
 def test_write_olci_rejects_scale_offset_codec(tmp_path: pathlib.Path) -> None:
     """The OLCI pipeline has no scale_offset_codec; the writer rejects it before touching the target."""
     target = tmp_path / "bad_scale_offset_codec.zarr"
-    dtree = _make_minimal_olci_err_datatree(raw=False)
+    dtree = _make_minimal_olci_err_datatree()
     with pytest.raises(NotImplementedError, match="scale_offset_codec"):
         write_datatree(
             dtree, target, engine=ENGINE_NAME, s3_optimized=True, scale_offset_codec=True

@@ -123,6 +123,8 @@ def s3_native_multiscales(
 
     *bands* are the variables which will be block-averaged by `reduce_swath`, e.g.
     ``S3_MS_BANDS_BY_PRODUCT[product_type]`` (the OLCI bands, or ``("lst",)`` for SLSTR LST).
+
+    Enforcing to not accept the packing of data in Sentinel-3 processing. Always setting `scale_offset_codec=False` (even though its the default).
     """
 
     base_path, scale_levels = spec.base_path, spec.scale_levels
@@ -140,6 +142,7 @@ def s3_native_multiscales(
         enable_sharding=enable_sharding,
         compression_level=compression_level,
         chunk_and_shard_coords=True,
+        scale_offset_codec=False,
     )
 
     ds_out = utils.stream_write_dataset(
@@ -182,6 +185,7 @@ def s3_native_multiscales(
             enable_sharding=enable_sharding,
             compression_level=compression_level,
             chunk_and_shard_coords=True,
+            scale_offset_codec=False,
         )
         ds_out = utils.stream_write_dataset(
             downsampled_dataset,
@@ -262,10 +266,22 @@ def fix_cpm__latlon_attrs(dataset: xr.Dataset) -> xr.Dataset:
     # check if any of the attrs are not covered by the other one and only add log warning then
     for name, target, source, missing in to_fill:
         if missing:
-            log.warning("Applying CPM-related bug fix to add attrs", missing=missing, target=name)
-            valid_range = _LATLON_VALID_RANGES[name]
-            for key in missing:
-                target[key] = valid_range.get(key, source[key])
+            # verify that both samples whose metadata will get adapted have the same `dtype`
+            # otherwise the applied metadata application will make the endproduct even more incorrect as mismatched dtypes and scaling amplifies the incorrect metadata assignment
+            src_dtype, trgt_dtype = source.get("dtype"), target.get("dtype")
+            if src_dtype and trgt_dtype and src_dtype != trgt_dtype:
+                log.warning(
+                    "Mis-matching or incomplete `dtypes` between data arrays, will skip this sample as a dtype conversion is out of scope",
+                    source_dtype=src_dtype,
+                    target_dtype=trgt_dtype,
+                )
+            else:
+                log.warning(
+                    "Applying CPM-related bug fix to add attrs", missing=missing, target=name
+                )
+                valid_range = _LATLON_VALID_RANGES[name]
+                for key in missing:
+                    target[key] = valid_range.get(key, source[key])
 
     return dataset
 
@@ -292,7 +308,7 @@ def convert_s3_optimized(
     geometry angles) do not round-trip through the float32 decoding of the
     scale_offset codecs, so Sentinel-3 is always written in the CF layout. The CPM
     writer (`eopf_geozarr.cpm.writer`) rejects ``scale_offset_codec=True`` for
-    this pipeline.
+    this pipeline by adding `scale_offset_codec=False` to each call of the `Packing`.
     """
     start_time = time.time()
 
@@ -346,7 +362,7 @@ def convert_s3_optimized(
 
         # this is a CPM fixing function call to also apply scaling to lat/lon coordinates if only a single one of them is scaled
         # once cpm fixes this issue this function call should be removed
-        if is_measurement_group and {"latitude", "longitude"} <= dataset.coords.keys():
+        if is_measurement_group and {"latitude", "longitude"} <= dataset.variables.keys():
             dataset = fix_cpm__latlon_attrs(dataset)
 
         if is_measurement_group and product_type in MULTISCALE_SPECS:
@@ -372,6 +388,7 @@ def convert_s3_optimized(
                 enable_sharding=enable_sharding,
                 compression_level=compression_level,
                 chunk_and_shard_coords=True,
+                scale_offset_codec=False,
             )
 
             # Write dataset -> does NOT add geo metadata

@@ -937,7 +937,7 @@
         "processing:software": {
           "COMMON_PFSD": "3.0.0",
           "EOPF_CPM": "3.0.0",
-          "EOPF_GEOZARR": "v0.13.2-13-g3963364-dirty",
+          "EOPF_GEOZARR": "v0.13.2-28-gd39dc3e-dirty",
           "EOPF_MAPPING": "1.0.0",
           "EOPF_MODEL": "1.0.0",
           "PUG": "03.50",
@@ -5334,10 +5334,14 @@
             },
             "longitude": {
               "attributes": {
-                "dtype": "<i4",
+                "_FillValue": -2147483648,
+                "add_offset": 0.0,
                 "long_name": "longitude of detector FOV centre on the earth's surface",
+                "scale_factor": 1e-06,
                 "standard_name": "longitude",
-                "units": "degrees_east"
+                "units": "degrees_east",
+                "valid_max": 180000000,
+                "valid_min": -180000000
               },
               "chunk_grid": {
                 "configuration": {
@@ -5377,7 +5381,7 @@
                 "rows",
                 "columns"
               ],
-              "fill_value": 0,
+              "fill_value": -2147483648,
               "node_type": "array",
               "shape": [
                 16,
@@ -5704,10 +5708,14 @@
             },
             "longitude": {
               "attributes": {
-                "dtype": "<i4",
+                "_FillValue": -2147483648,
+                "add_offset": 0.0,
                 "long_name": "longitude of detector FOV centre on the earth's surface",
+                "scale_factor": 1e-06,
                 "standard_name": "longitude",
-                "units": "degrees_east"
+                "units": "degrees_east",
+                "valid_max": 180000000,
+                "valid_min": -180000000
               },
               "chunk_grid": {
                 "configuration": {
@@ -5747,7 +5755,7 @@
                 "rows",
                 "columns"
               ],
-              "fill_value": 0,
+              "fill_value": -2147483648,
               "node_type": "array",
               "shape": [
                 8,
@@ -6074,10 +6082,14 @@
             },
             "longitude": {
               "attributes": {
-                "dtype": "<i4",
+                "_FillValue": -2147483648,
+                "add_offset": 0.0,
                 "long_name": "longitude of detector FOV centre on the earth's surface",
+                "scale_factor": 1e-06,
                 "standard_name": "longitude",
-                "units": "degrees_east"
+                "units": "degrees_east",
+                "valid_max": 180000000,
+                "valid_min": -180000000
               },
               "chunk_grid": {
                 "configuration": {
@@ -6117,7 +6129,7 @@
                 "rows",
                 "columns"
               ],
-              "fill_value": 0,
+              "fill_value": -2147483648,
               "node_type": "array",
               "shape": [
                 4,

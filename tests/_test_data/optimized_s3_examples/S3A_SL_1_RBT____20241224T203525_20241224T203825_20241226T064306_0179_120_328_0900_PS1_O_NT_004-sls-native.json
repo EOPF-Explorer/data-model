@@ -4973,7 +4973,7 @@
         "processing:software": {
           "COMMON_PFSD": "3.0.0",
           "EOPF_CPM": "3.0.0",
-          "EOPF_GEOZARR": "v0.13.2-13-g3963364-dirty",
+          "EOPF_GEOZARR": "v0.13.2-28-gd39dc3e-dirty",
           "EOPF_MAPPING": "1.0.0",
           "EOPF_MODEL": "1.0.0",
           "PUG": "03.50",
