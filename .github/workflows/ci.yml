@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [ main, cpm-geozarr ]
+    branches: [ main, next, cpm-geozarr ]
   pull_request:
-    branches: [ main, cpm-geozarr ]
+    branches: [ main, next, cpm-geozarr ]
   schedule:
     # Weekly run; also triggers the eopf-latest drift check below.
     - cron: '17 6 * * 1'
