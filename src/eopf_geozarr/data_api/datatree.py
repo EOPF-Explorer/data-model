@@ -24,16 +24,16 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import numpy as np
-from pydantic_zarr.v3 import ArraySpec, GroupSpec, parse_dtype_v3
+from pydantic_zarr.v3 import ArraySpec, GroupSpec
 from xarray.backends.zarr import FillValueCoder, encode_zarr_attr_value, encode_zarr_variable
+from xarray.coding.strings import check_vlen_dtype
 from xarray.conventions import encode_dataset_coordinates
-from zarr.core.dtype import parse_data_type
-
-from eopf_geozarr.data_api.geozarr.scope import GEOZARR_SCOPE
+from zarr.core.dtype import VariableLengthBytes, VariableLengthUTF8, parse_data_type
 
 if TYPE_CHECKING:
     import xarray as xr
     from pydantic_zarr.v3 import AnyArraySpec, AnyGroupSpec, FillValue
+    from zarr.core.dtype import TBaseDType, TBaseScalar, ZDType
 
 #: Per-variable encoding keys that tie a variable to its source store's zarr
 #: format and layout; everything else (dtype, CF packing, fill) is kept.
@@ -64,6 +64,23 @@ def encoded_variable(name: str, variable: xr.Variable) -> xr.Variable:
     return encode_zarr_variable(cleaned, name=name)
 
 
+def _zarr_data_type(
+    dtype: np.dtype,
+) -> VariableLengthUTF8 | VariableLengthBytes | ZDType[TBaseDType, TBaseScalar]:
+    """
+    The Zarr V3 data type xarray's writer stores for an encoded variable's
+    numpy data type. An object array of variable-length strings (or bytes),
+    which xarray marks on the dtype, is stored as `string` (or
+    `variable_length_bytes`); numpy alone cannot tell zarr-python which.
+    """
+    vlen = check_vlen_dtype(dtype)
+    if vlen is str:
+        return VariableLengthUTF8()
+    if vlen is bytes:
+        return VariableLengthBytes()
+    return parse_data_type(dtype, zarr_format=3)
+
+
 def _stored_fill_value(name: str, encoded: xr.Variable) -> FillValue:
     """
     The Zarr V3 fill value xarray's writer stores for an encoded variable, in
@@ -71,7 +88,7 @@ def _stored_fill_value(name: str, encoded: xr.Variable) -> FillValue:
     tree read from a Zarr V3 store keeps in its encoding, else NaN for
     floating-point data, else the data type's default (zero, or empty).
     """
-    zdtype = parse_data_type(encoded.dtype, zarr_format=3)
+    zdtype = _zarr_data_type(encoded.dtype)
     fill = encoded.encoding.get("fill_value")
     if fill is None and encoded.dtype.kind == "f":
         fill = np.nan
@@ -87,14 +104,19 @@ def array_spec_from_variable(name: str, variable: xr.Variable) -> AnyArraySpec:
     """
     The Zarr V3 array document describing one variable as stored: the encoded
     data type and attributes (the `_FillValue` attribute in xarray's stored
-    spelling, base64 for floats), the dimension names, the fill value
-    xarray's writer stores, and neutral storage fields.
+    spelling, base64 for floats, where the variable declares one), the
+    dimension names, the fill value xarray's writer stores, and neutral
+    storage fields.
     """
     encoded = encoded_variable(name, variable)
+    # xarray's encoder gives a float variable that declares no nodata a NaN
+    # `_FillValue`; the view keeps only a declared one, which the converter
+    # reads, so that a missing declaration stays distinguishable from NaN
+    declared = "_FillValue" in variable.encoding or "_FillValue" in variable.attrs
     attributes: dict[str, object] = {}
     for key, value in encoded.attrs.items():
         if key == "_FillValue":
-            if value is None:
+            if value is None or not declared:
                 continue
             attributes[str(key)] = FillValueCoder.encode(value, encoded.dtype)
         else:
@@ -104,7 +126,7 @@ def array_spec_from_variable(name: str, variable: xr.Variable) -> AnyArraySpec:
     return ArraySpec.create_default(
         attributes=attributes,
         shape=tuple(encoded.shape),
-        data_type=parse_dtype_v3(encoded.dtype, scope=GEOZARR_SCOPE),
+        data_type=_zarr_data_type(encoded.dtype).to_json(zarr_format=3),
         fill_value=_stored_fill_value(name, encoded),
         dimension_names=tuple(str(dim) for dim in encoded.dims),
     )

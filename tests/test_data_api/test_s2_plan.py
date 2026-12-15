@@ -69,6 +69,8 @@ _POLICIES = (
 
 
 def _case_id(value: object) -> str:
+    if value is None:
+        return "as-is"
     if isinstance(value, pathlib.Path):
         return value.stem[:26]
     if isinstance(value, WritePolicy):
@@ -150,14 +152,91 @@ def _fill(group: zarr.Group, origin: tuple[float, float], rng: np.random.Generat
             array[...] = np.arange(array.size).reshape(array.shape).astype(array.dtype)
 
 
-def _product_with_data(path: pathlib.Path, out_dir: pathlib.Path) -> pathlib.Path:
+def _node(document: dict[str, Any], path: str) -> dict[str, Any]:
+    """The member of a hierarchy document at a `/`-separated path."""
+    for name in path.split("/"):
+        document = document["members"][name]
+    return document
+
+
+def _integer_coordinates(document: dict[str, Any]) -> None:
+    """Store every x and y array as int64, without a `_FillValue`."""
+    _retype_coordinates(document, "int64", 0)
+
+
+def _float64_coordinates(document: dict[str, Any]) -> None:
+    """Store every x and y array as float64."""
+    _retype_coordinates(document, "float64", "NaN")
+
+
+def _retype_coordinates(node: dict[str, Any], data_type: str, fill_value: object) -> None:
+    for name, member in node.get("members", {}).items():
+        if member["node_type"] == "array" and name in ("x", "y"):
+            member["data_type"], member["fill_value"] = data_type, fill_value
+            member["attributes"].pop("dtype", None)
+            if data_type.startswith("int"):
+                member["attributes"].pop("_FillValue", None)
+        elif member["node_type"] == "group":
+            _retype_coordinates(member, data_type, fill_value)
+
+
+def _probabilities_with_eopf_nodata_only(document: dict[str, Any]) -> None:
+    """The float probabilities declare their nodata (101) by the EOPF `fill_value` only."""
+    for name in ("cld", "snw"):
+        _node(document, f"quality/probability/r20m/{name}")["attributes"].pop("_FillValue")
+
+
+def _probabilities_with_cf_nodata(document: dict[str, Any]) -> None:
+    """The float probabilities declare a CF `_FillValue` of 101."""
+    for name in ("cld", "snw"):
+        attributes = _node(document, f"quality/probability/r20m/{name}")["attributes"]
+        attributes["_FillValue"] = "AAAAAABAWUA="
+
+
+def _masks_with_cf_nodata(document: dict[str, Any]) -> None:
+    """Integer masks declare a CF `_FillValue`, so xarray reads them as floats."""
+    _node(document, "conditions/mask/detector_footprint/r10m/b02")["attributes"]["_FillValue"] = 0
+    _node(document, "quality/mask/r10m/b02")["attributes"]["_FillValue"] = 255
+    _node(document, "conditions/mask/l2a_classification/r20m/scl")["attributes"]["_FillValue"] = 0
+
+
+def _scl_with_flag_attributes(document: dict[str, Any]) -> None:
+    """The SCL arrays (r20m and r60m) carry their own flag attributes."""
+    for level in ("r20m", "r60m"):
+        attributes = _node(document, f"conditions/mask/l2a_classification/{level}/scl")[
+            "attributes"
+        ]
+        attributes["flag_values"] = list(range(12))
+        attributes["flag_meanings"] = " ".join(f"class_{value}" for value in range(12))
+
+
+#: Changes to an L2A product's documents that exercise the converter's rules
+#: beyond what the fixtures declare.
+_MUTATIONS: dict[str, Callable[[dict[str, Any]], None]] = {
+    "integer_coordinates": _integer_coordinates,
+    "float64_coordinates": _float64_coordinates,
+    "probabilities_with_eopf_nodata_only": _probabilities_with_eopf_nodata_only,
+    "probabilities_with_cf_nodata": _probabilities_with_cf_nodata,
+    "masks_with_cf_nodata": _masks_with_cf_nodata,
+    "scl_with_flag_attributes": _scl_with_flag_attributes,
+}
+
+
+def _product_with_data(
+    path: pathlib.Path,
+    out_dir: pathlib.Path,
+    mutation: Callable[[dict[str, Any]], None] | None = None,
+) -> pathlib.Path:
     """
-    Write the fixture product at `path` as a Zarr V3 store that holds data.
+    Write the fixture product at `path`, changed by `mutation`, as a Zarr V3
+    store that holds data.
 
     The fixtures are metadata documents of real products; here their
     tile-sized dimensions are shrunk tenfold and every array gets values.
     """
     document = _read(path)
+    if mutation is not None:
+        mutation(document)
     _shrink(document)
     store_path = out_dir / "product.zarr"
     write_hierarchy(GroupSpec.model_validate(document), LocalStore(store_path))
@@ -191,15 +270,16 @@ def _alike(
 
 @pytest.mark.filterwarnings("ignore")
 @pytest.mark.parametrize(
-    ("path", "policy"),
+    ("path", "policy", "mutation"),
     [
-        *((path, WritePolicy()) for path in _INPUT_PATHS),
-        *((path, policy) for policy in _POLICIES for path in (_L2A_PATH, _L1C_PATH)),
+        *((path, WritePolicy(), None) for path in _INPUT_PATHS),
+        *((path, policy, None) for policy in _POLICIES for path in (_L2A_PATH, _L1C_PATH)),
+        *((_L2A_PATH, WritePolicy(), name) for name in _MUTATIONS),
     ],
     ids=_case_id,
 )
 def test_plan_matches_the_converter_output(
-    path: pathlib.Path, policy: WritePolicy, tmp_path: pathlib.Path
+    path: pathlib.Path, policy: WritePolicy, mutation: str | None, tmp_path: pathlib.Path
 ) -> None:
     """
     The plan describes the store `convert_s2_optimized` writes. For a CPM 3
@@ -207,14 +287,18 @@ def test_plan_matches_the_converter_output(
     document the converter stores below the root equals the planned one — the
     member tree, shapes, data types, fill values, chunk grids, codecs,
     dimension names and attributes, georeferencing included — across
-    measurements, conditions and quality, for L1C and L2A, and for each way
-    the write policy can differ from its default.
+    measurements, conditions and quality, for L1C and L2A, for each way the
+    write policy can differ from its default, and for products changed to
+    declare their coordinates and nodata in the other ways the converter
+    reads (`_MUTATIONS`).
 
     The root's own attributes are left out: the converter writes them (the
     product metadata and the STAC assets) in its consolidation step, and the
     plan leaves them empty.
     """
-    source_path = _product_with_data(path, tmp_path)
+    source_path = _product_with_data(
+        path, tmp_path, None if mutation is None else _MUTATIONS[mutation]
+    )
     output_path = tmp_path / "output.zarr"
     convert_s2_optimized(
         dt_input=open_source_datatree(str(source_path)),
@@ -447,12 +531,32 @@ def test_load_sentinel2_keeps_the_model(tmp_path: pathlib.Path) -> None:
 
 
 def test_load_sentinel2_refuses_non_s2(tmp_path: pathlib.Path) -> None:
-    """A store that is not a Sentinel-2 product is refused with a ValidationError."""
-    s3_path = next(pathlib.Path("tests/_test_data/v3_s3_examples").glob("*.json"))
-    store_path = tmp_path / "s3.zarr"
-    write_hierarchy(GroupSpec.model_validate(_read(s3_path)), LocalStore(store_path))
+    """
+    A store that is not a Sentinel-2 product is refused with a ValidationError:
+    here a Sentinel-1 product, which nests the same three groups under its
+    polarization groups.
+    """
+    s1_path = next(pathlib.Path("tests/_test_data/s1_grdh_examples").glob("*.json"))
+    store_path = tmp_path / "s1.zarr"
+    write_hierarchy(GroupSpec.model_validate(_read(s1_path)), LocalStore(store_path))
     with pytest.raises(ValidationError):
         load_sentinel2(zarr.open_group(store_path, mode="r", zarr_format=3))
+
+
+def test_plan_keeps_the_source_scl_flags() -> None:
+    """The SCL flag attributes the product declares win over the converter's
+    table (EOPF-Explorer/data-model#389); the table fills the ones it lacks."""
+    document = _read(_L2A_PATH)
+    _scl_with_flag_attributes(document)
+    source = _node(document, "conditions/mask/l2a_classification/r20m/scl")["attributes"]
+    planned = plan_geozarr(Sentinel2Root.model_validate(document)).model_dump(mode="json")
+    classification = planned["members"]["conditions"]["members"]["mask"]["members"][
+        "l2a_classification"
+    ]
+    for level in classification["members"].values():
+        attributes = level["members"]["scl"]["attributes"]
+        assert attributes["flag_values"] == source["flag_values"]
+        assert attributes["flag_meanings"] == source["flag_meanings"]
 
 
 def test_product_level_requires_stac_discovery_evidence() -> None:
