@@ -562,6 +562,53 @@ class TestIssue12Fix:
             assert coord_attrs["_ARRAY_DIMENSIONS"] == [coord]
             assert "standard_name" in coord_attrs
 
+    def test_create_overview_dataset_all_vars_pixel_center_coords(self) -> None:
+        """Overview x/y coordinates must sit at pixel centers and match overview_transform."""
+        import rasterio.transform
+
+        x = np.arange(100, dtype=np.float64) * 10.0 + 300005.0
+        y = 4999995.0 - np.arange(100, dtype=np.float64) * 10.0
+        source_ds = xr.Dataset(
+            {"B04": (["y", "x"], np.ones((100, 100), dtype=np.float32))},
+            coords={"x": (["x"], x), "y": (["y"], y)},
+        ).rio.write_crs("EPSG:32633")
+
+        native_bounds = source_ds.rio.bounds()
+        overview_ds = create_overview_dataset_all_vars(
+            ds=source_ds,
+            level=1,
+            width=50,
+            height=50,
+            native_crs=source_ds.rio.crs,
+            native_bounds=native_bounds,
+            data_vars=["B04"],
+        )
+
+        left, bottom, right, top = native_bounds
+        expected_transform = rasterio.transform.from_bounds(left, bottom, right, top, 50, 50)
+        assert overview_ds.rio.bounds() == pytest.approx(native_bounds)
+        assert tuple(overview_ds.rio.transform())[:6] == pytest.approx(
+            tuple(expected_transform)[:6]
+        )
+        np.testing.assert_allclose(
+            overview_ds.coords["x"].values[:3], [300010.0, 300030.0, 300050.0]
+        )
+        np.testing.assert_allclose(
+            overview_ds.coords["y"].values[:3], [4999990.0, 4999970.0, 4999950.0]
+        )
+
+        single_px = create_overview_dataset_all_vars(
+            ds=source_ds,
+            level=7,
+            width=1,
+            height=1,
+            native_crs=source_ds.rio.crs,
+            native_bounds=native_bounds,
+            data_vars=["B04"],
+        )
+        np.testing.assert_allclose(single_px.coords["x"].values, [300500.0])
+        np.testing.assert_allclose(single_px.coords["y"].values, [4999500.0])
+
     def test_prepare_dataset_with_crs_info_missing_group(self) -> None:
         """Test handling of missing groups in crs_groups list."""
         # Create a simple DataTree
