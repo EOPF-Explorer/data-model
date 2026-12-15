@@ -53,7 +53,8 @@ def open_source_datatree(
         packed (e.g. uint16 with CF scale_factor/add_offset in ``.attrs``)
         instead of CF-decoding to floats, as the S3 converter requires.
     decode_times : bool
-        Forwarded to ``xr.open_datatree`` as both ``decode_times`` and
+        Forwarded to ``xr.open_datatree``. ``False`` also sets
+        ``decode_timedelta=False``; ``True`` keeps the xarray default for
         ``decode_timedelta``. Pass ``False`` to keep CF time variables (e.g. the
         SLSTR ``conditions/time*`` groups) as stored integers with their
         ``units``/``calendar`` in ``.attrs``, as the CPM in-memory tree has them;
@@ -77,7 +78,7 @@ def open_source_datatree(
             storage_options=storage_options,
             mask_and_scale=mask_and_scale,
             decode_times=decode_times,
-            decode_timedelta=decode_times,
+            decode_timedelta=None if decode_times else False,
         )
     # Imported lazily: CacheStore is zarr's experimental API, so a relocation
     # in a future zarr release must not break importing this package.
@@ -110,5 +111,5 @@ def open_source_datatree(
         chunks={},
         mask_and_scale=mask_and_scale,
         decode_times=decode_times,
-        decode_timedelta=decode_times,
+        decode_timedelta=None if decode_times else False,
     )
