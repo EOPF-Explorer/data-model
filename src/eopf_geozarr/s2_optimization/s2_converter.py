@@ -10,18 +10,13 @@ from typing import TYPE_CHECKING, Any, TypedDict
 
 import structlog
 import zarr
-from pydantic import TypeAdapter
-from pydantic_zarr.v2 import GroupSpec
 from pydantic_zarr.v3 import is_array_spec, is_group_spec
 from pyproj import CRS
 
 from eopf_geozarr.conversion import utils
 from eopf_geozarr.conversion.geozarr import get_zarr_group
-from eopf_geozarr.data_api.s1 import Sentinel1Root
-from eopf_geozarr.data_api.s2 import Sentinel2Root
 from eopf_geozarr.data_api.s2_plan import WritePolicy, load_sentinel2
 from eopf_geozarr.data_api.s2_write import write_geozarr
-from eopf_geozarr.zarr_io import read_documents
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -134,8 +129,7 @@ def _validate_s2_input(dt_input: xr.DataTree) -> None:
         is_s2 = is_sentinel2_dataset(backing_group)
     except TypeError:
         # is_sentinel2_dataset can still raise on backing stores it can't
-        # introspect at all (neither the Zarr V2 model nor the V3 structural
-        # check apply); treat that as "not checkable" rather than "not S2".
+        # introspect at all; treat that as "not checkable" rather than "not S2".
         log.info("Backing zarr store could not be validated; skipping input store validation")
         return
     if not is_s2:
@@ -155,17 +149,16 @@ def convert_s2_optimized(
     """
     Convert a Sentinel-2 product to the optimized GeoZarr layout.
 
-    The conversion is plan-driven: the input store is validated into the
-    `Sentinel2Root` model, `plan_geozarr` derives the output hierarchy from
+    The conversion is plan-driven: the tree's Zarr V3 view is validated into
+    the `Sentinel2Root` model, `plan_geozarr` derives the output hierarchy from
     the model's own metadata and the layout options, and `write_geozarr`
     writes the planned documents first and then fills in the chunk data.
 
     Args:
-        dt_input: Input Sentinel-2 DataTree. A tree opened from a Zarr V2
-            store is read through its backing store; any other tree (built in
-            memory by the CPM SAFE reader, or backed by a Zarr V3 store) is
-            read through the tree itself, with its variables taken as
-            xarray's zarr writer would store them.
+        dt_input: Input Sentinel-2 DataTree, backed by a store in either
+            Zarr format or built in memory by the CPM SAFE reader. It is read
+            through the tree itself, with its variables taken as xarray's
+            zarr writer would store them.
         output_path: Output path
         enable_sharding: Store each data array as one shard of
             `spatial_chunk` chunks.
@@ -202,23 +195,14 @@ def convert_s2_optimized(
     # Initialize CRS from dataset
     crs = initialize_crs_from_dataset(dt_input)
 
-    try:
-        backing: zarr.Group | None = get_zarr_group(dt_input)
-    except TypeError:
-        # A tree built in memory (the CPM SAFE reader) has no backing store.
-        backing = None
-    # A Zarr V2 store is the input model's native domain and is read directly;
-    # everything else (an in-memory tree, a V3-backed tree) is read through
-    # the tree's GroupSpec-shaped view — no scratch copy.
-    source: zarr.Group | xr.DataTree = (
-        backing if backing is not None and backing.metadata.zarr_format == 2 else dt_input
-    )
-
+    # The tree is read through its GroupSpec-shaped view, whatever backs it (a
+    # store in either Zarr format, or nothing for a tree built in memory by the
+    # CPM SAFE reader) — no scratch copy.
     log.info("Step 1: Validating the input against the Sentinel-2 model")
-    root = load_sentinel2(source)
+    root = load_sentinel2(dt_input)
 
     log.info("Step 2: Writing the planned GeoZarr hierarchy")
-    plan = write_geozarr(root, source, output_path, policy)
+    plan = write_geozarr(root, dt_input, output_path, policy)
 
     # Step 3: Root-level consolidation
     log.info("Step 3: Final root-level metadata consolidation")
@@ -337,32 +321,15 @@ def add_s2_reflectance_stac_info(
 
 
 def is_sentinel2_dataset(group: zarr.Group) -> bool:
-    if group.metadata.zarr_format == 3:
-        return _is_sentinel2_dataset_v3(group)
+    """Lightweight structural check for Sentinel-2 stores, of either Zarr format.
 
-    adapter = TypeAdapter(Sentinel1Root | Sentinel2Root)
-    try:
-        model = adapter.validate_python(
-            GroupSpec.from_stored_metadata_json(read_documents(group)).model_dump()
-        )
-    except ValueError as e:
-        log.warning("Could not validate Sentinel-2 dataset", error=str(e))
-        return False
-
-    return isinstance(model, Sentinel2Root)
-
-
-def _is_sentinel2_dataset_v3(group: zarr.Group) -> bool:
-    """Lightweight structural check for Zarr V3 Sentinel-2 stores.
-
-    ``Sentinel2Root`` (and its full-fidelity round-trip validation) is defined
-    against the Zarr V2 pydantic model only; there is no V3 counterpart yet.
-    Rather than guess at one, this checks the handful of root-level members
-    that already distinguish an S2 product from anything else we route on:
-    S2 has ``measurements``/``quality``/``conditions`` directly at the root,
-    with an S2-specific ``measurements/reflectance`` group underneath.
-    Sentinel-1, by contrast, nests those same three groups one level down
-    under arbitrary per-polarization product-id groups.
+    This checks the handful of root-level members that already distinguish an
+    S2 product from anything else we route on: S2 has
+    ``measurements``/``quality``/``conditions`` directly at the root, with an
+    S2-specific ``measurements/reflectance`` group underneath. Sentinel-1, by
+    contrast, nests those same three groups one level down under arbitrary
+    per-polarization product-id groups. The full ``Sentinel2Root`` input model
+    (``eopf_geozarr.data_api.s2``) describes Zarr V3 products only.
     """
     if set(group.keys()) != {"measurements", "quality", "conditions"}:
         return False

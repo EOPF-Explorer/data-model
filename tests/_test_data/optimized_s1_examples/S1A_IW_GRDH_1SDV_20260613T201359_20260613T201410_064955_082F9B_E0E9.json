@@ -236,7 +236,7 @@
         "processing:software": {
           "COMMON_PFSD": "3.0.0",
           "EOPF_CPM": "3.0.0",
-          "EOPF_GEOZARR": "v0.13.1-15-gd0e37e0-dirty",
+          "EOPF_GEOZARR": "v0.13.2-28-gd39dc3e-dirty",
           "EOPF_MAPPING": "1.0.0",
           "EOPF_MODEL": "1.0.0",
           "SPECIFIC_PFSD": "4.1.0",
@@ -3857,7 +3857,7 @@
             "processing:facility": "S1A-PS",
             "processing:lineage": "systematic",
             "processing:software": {
-              "EOPF_GEOZARR": "v0.13.1-15-gd0e37e0-dirty",
+              "EOPF_GEOZARR": "v0.13.2-28-gd39dc3e-dirty",
               "Sentinel-1 IPF": "004.03"
             },
             "processing:version": "1.0.0",

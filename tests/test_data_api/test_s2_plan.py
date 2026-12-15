@@ -6,16 +6,22 @@ import json
 import os
 import pathlib
 import re
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pytest
+import xarray as xr
 import zarr
 from pydantic import ValidationError
-from pydantic_zarr.v2 import GroupSpec as GroupSpecV2
-from pydantic_zarr.v3 import AnyArraySpec, AnyBaseGroupSpec, is_array_spec, is_base_group_spec
-from pydantic_zarr.v3 import GroupSpec as GroupSpecV3
+from pydantic_zarr.v3 import (
+    AnyArraySpec,
+    AnyBaseGroupSpec,
+    GroupSpec,
+    is_array_spec,
+    is_base_group_spec,
+)
 from pyproj import CRS
+from zarr.core.metadata import ArrayV3Metadata
 from zarr.storage import LocalStore
 
 from eopf_geozarr.conversion.open_source import open_source_datatree
@@ -44,7 +50,11 @@ from eopf_geozarr.data_api.s2_plan import (
 from eopf_geozarr.s2_optimization.s2_converter import convert_s2_optimized
 from eopf_geozarr.zarr_io import write_hierarchy
 
-_INPUT_DIR = pathlib.Path("tests/_test_data/s2_examples")
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+#: The Zarr V3 metadata documents of four CPM 3 products, the form EODC converts.
+_INPUT_DIR = pathlib.Path("tests/_test_data/v3_s2_examples")
 _SNAPSHOT_DIR = pathlib.Path("tests/_test_data/optimized_geozarr_examples")
 _INPUT_PATHS = sorted(_INPUT_DIR.glob("*.json"))
 _L2A_PATH = next(path for path in _INPUT_PATHS if "MSIL2A" in path.stem)
@@ -61,6 +71,8 @@ _POLICIES = (
 
 
 def _case_id(value: object) -> str:
+    if value is None:
+        return "as-is"
     if isinstance(value, pathlib.Path):
         return value.stem[:26]
     if isinstance(value, WritePolicy):
@@ -88,7 +100,7 @@ def _planned_root(path: pathlib.Path) -> dict[str, Any]:
 
 
 def _snapshot_root(path: pathlib.Path) -> dict[str, Any]:
-    snapshot = GroupSpecV3.model_validate(_read(_SNAPSHOT_DIR / path.name))
+    snapshot = GroupSpec.model_validate(_read(_SNAPSHOT_DIR / path.name))
     return snapshot.model_dump(mode="json")
 
 
@@ -96,24 +108,23 @@ def _planned_reflectance(path: pathlib.Path) -> dict[str, Any]:
     return _planned_root(path)["members"]["measurements"]["members"]["reflectance"]
 
 
-def _shrink(node: dict[str, Any], coordinate_dtype: str | None, name: str = "") -> None:
+def _shrink(node: dict[str, Any]) -> None:
     """Shrink the tile-sized dimensions of every array under `node`, in place."""
     if "shape" in node:
         node["shape"] = [_SHRUNK_SIZES.get(size, size) for size in node["shape"]]
-        node["chunks"] = [
+        configuration = node["chunk_grid"]["configuration"]
+        configuration["chunk_shape"] = [
             max(1, min(chunk, size))
-            for chunk, size in zip(node["chunks"], node["shape"], strict=True)
+            for chunk, size in zip(configuration["chunk_shape"], node["shape"], strict=True)
         ]
-        attributes = node.get("attributes") or {}
-        if "proj:shape" in attributes:
-            attributes["proj:shape"] = [
-                _SHRUNK_SIZES.get(size, size) for size in attributes["proj:shape"]
-            ]
-        if coordinate_dtype is not None and name in ("x", "y") and len(node["shape"]) == 1:
-            node["dtype"] = np.dtype(coordinate_dtype).str
-            node["fill_value"] = "NaN" if np.dtype(coordinate_dtype).kind == "f" else None
-    for member_name, member in (node.get("members") or {}).items():
-        _shrink(member, coordinate_dtype, member_name)
+    for member in (node.get("members") or {}).values():
+        _shrink(member)
+
+
+def _tile_origin(document: dict[str, Any]) -> tuple[float, float]:
+    """The tile's upper-left corner, from the product's `stac_discovery` bbox."""
+    bbox = document["attributes"]["stac_discovery"]["properties"]["proj:bbox"]
+    return float(bbox[0]), float(bbox[3])
 
 
 def _fill(group: zarr.Group, origin: tuple[float, float], rng: np.random.Generator) -> None:
@@ -126,7 +137,11 @@ def _fill(group: zarr.Group, origin: tuple[float, float], rng: np.random.Generat
             continue
         name = path.rsplit("/", 1)[-1]
         kind = array.dtype.kind
-        if name in ("x", "y") and array.attrs.get("_ARRAY_DIMENSIONS") == [name]:
+        metadata = array.metadata
+        is_coordinate = isinstance(metadata, ArrayV3Metadata) and metadata.dimension_names == (
+            name,
+        )
+        if name in ("x", "y") and is_coordinate:
             level = re.search(r"/r(\d+)m/", f"/{path}")
             step = float(level.group(1)) if level else _GEOMETRY_SPACING
             offsets = (np.arange(array.shape[0]) + (0.5 if level else 0.0)) * step
@@ -144,28 +159,111 @@ def _fill(group: zarr.Group, origin: tuple[float, float], rng: np.random.Generat
             array[...] = np.arange(array.size).reshape(array.shape).astype(array.dtype)
 
 
+def _node(document: dict[str, Any], path: str) -> dict[str, Any]:
+    """The member of a hierarchy document at a `/`-separated path."""
+    for name in path.split("/"):
+        document = document["members"][name]
+    return document
+
+
+def _integer_coordinates(document: dict[str, Any]) -> None:
+    """Store every x and y array as int64, without a `_FillValue`."""
+    _retype_coordinates(document, "int64", 0)
+
+
+def _float64_coordinates(document: dict[str, Any]) -> None:
+    """Store every x and y array as float64."""
+    _retype_coordinates(document, "float64", "NaN")
+
+
+def _retype_coordinates(node: dict[str, Any], data_type: str, fill_value: object) -> None:
+    for name, member in node.get("members", {}).items():
+        if member["node_type"] == "array" and name in ("x", "y"):
+            member["data_type"], member["fill_value"] = data_type, fill_value
+            member["attributes"].pop("dtype", None)
+            if data_type.startswith("int"):
+                member["attributes"].pop("_FillValue", None)
+        elif member["node_type"] == "group":
+            _retype_coordinates(member, data_type, fill_value)
+
+
+def _probabilities_with_eopf_nodata_only(document: dict[str, Any]) -> None:
+    """The float probabilities declare their nodata (101) by the EOPF `fill_value` only."""
+    for name in ("cld", "snw"):
+        _node(document, f"quality/probability/r20m/{name}")["attributes"].pop("_FillValue")
+
+
+def _probabilities_with_cf_nodata(document: dict[str, Any]) -> None:
+    """The float probabilities declare a CF `_FillValue` of 101."""
+    for name in ("cld", "snw"):
+        attributes = _node(document, f"quality/probability/r20m/{name}")["attributes"]
+        attributes["_FillValue"] = "AAAAAABAWUA="
+
+
+def _masks_with_cf_nodata(document: dict[str, Any]) -> None:
+    """Integer masks declare a CF `_FillValue`, so xarray reads them as floats."""
+    _node(document, "conditions/mask/detector_footprint/r10m/b02")["attributes"]["_FillValue"] = 0
+    _node(document, "quality/mask/r10m/b02")["attributes"]["_FillValue"] = 255
+    _node(document, "conditions/mask/l2a_classification/r20m/scl")["attributes"]["_FillValue"] = 0
+
+
+def _scl_with_flag_attributes(document: dict[str, Any]) -> None:
+    """The SCL arrays (r20m and r60m) carry their own flag attributes."""
+    for level in ("r20m", "r60m"):
+        attributes = _node(document, f"conditions/mask/l2a_classification/{level}/scl")[
+            "attributes"
+        ]
+        attributes["flag_values"] = list(range(12))
+        attributes["flag_meanings"] = " ".join(f"class_{value}" for value in range(12))
+
+
+#: Changes to an L2A product's documents that exercise the converter's rules
+#: beyond what the fixtures declare.
+_MUTATIONS: dict[str, Callable[[dict[str, Any]], None]] = {
+    "integer_coordinates": _integer_coordinates,
+    "float64_coordinates": _float64_coordinates,
+    "probabilities_with_eopf_nodata_only": _probabilities_with_eopf_nodata_only,
+    "probabilities_with_cf_nodata": _probabilities_with_cf_nodata,
+    "masks_with_cf_nodata": _masks_with_cf_nodata,
+    "scl_with_flag_attributes": _scl_with_flag_attributes,
+}
+
+
 def _product_with_data(
-    path: pathlib.Path, out_dir: pathlib.Path, coordinate_dtype: str | None
+    path: pathlib.Path,
+    out_dir: pathlib.Path,
+    mutation: Callable[[dict[str, Any]], None] | None = None,
 ) -> pathlib.Path:
     """
-    Write the fixture product at `path` as a Zarr V2 store that holds data.
+    Write the fixture product at `path`, changed by `mutation`, as a Zarr V3
+    store that holds data.
 
     The fixtures are metadata documents of real products; here their
-    tile-sized dimensions are shrunk tenfold and every array gets values. The
-    x/y arrays keep the data type the product declares (int64) unless
-    `coordinate_dtype` names another.
+    tile-sized dimensions are shrunk tenfold and every array gets values.
     """
     document = _read(path)
-    _shrink(document, coordinate_dtype)
+    if mutation is not None:
+        mutation(document)
+    _shrink(document)
     store_path = out_dir / "product.zarr"
-    write_hierarchy(GroupSpecV2.model_validate(document), LocalStore(store_path))
-    group = zarr.open_group(store_path, mode="r+", zarr_format=2)
-    band = group["measurements/reflectance/r10m/b02"]
-    transform = band.attrs["proj:transform"]
-    assert isinstance(transform, list)
-    _fill(group, (float(transform[2]), float(transform[5])), np.random.default_rng(0))  # type: ignore[arg-type]
-    zarr.consolidate_metadata(group.store, zarr_format=2)
+    write_hierarchy(GroupSpec.model_validate(document), LocalStore(store_path))
+    group = zarr.open_group(store_path, mode="r+", zarr_format=3)
+    _fill(group, _tile_origin(document), np.random.default_rng(0))
+    zarr.consolidate_metadata(group.store, zarr_format=3)
     return store_path
+
+
+def _tree_coordinates(tree: xr.DataTree) -> Callable[[str], np.ndarray | None]:
+    """Look up the stored values of a tree's array at a path, as the plan reads them."""
+
+    def coordinate_values(array_path: str) -> np.ndarray | None:
+        group_path, _, name = array_path.rpartition("/")
+        node = tree[group_path] if group_path else tree
+        if not isinstance(node, xr.DataTree) or name not in node.variables:
+            return None
+        return np.asarray(node.variables[name].values)
+
+    return coordinate_values
 
 
 def _alike(
@@ -179,31 +277,35 @@ def _alike(
 
 @pytest.mark.filterwarnings("ignore")
 @pytest.mark.parametrize(
-    ("path", "coordinate_dtype", "policy"),
+    ("path", "policy", "mutation"),
     [
-        *((path, None, WritePolicy()) for path in _INPUT_PATHS),
-        (_L2A_PATH, "float64", WritePolicy()),
-        *((path, None, policy) for policy in _POLICIES for path in (_L2A_PATH, _L1C_PATH)),
+        *((path, WritePolicy(), None) for path in _INPUT_PATHS),
+        *((path, policy, None) for policy in _POLICIES for path in (_L2A_PATH, _L1C_PATH)),
+        *((_L2A_PATH, WritePolicy(), name) for name in _MUTATIONS),
     ],
     ids=_case_id,
 )
 def test_plan_matches_the_converter_output(
-    path: pathlib.Path, coordinate_dtype: str | None, policy: WritePolicy, tmp_path: pathlib.Path
+    path: pathlib.Path, policy: WritePolicy, mutation: str | None, tmp_path: pathlib.Path
 ) -> None:
     """
-    The plan describes the store `convert_s2_optimized` writes. For a product
-    that holds data, every group and array document the converter stores
-    below the root equals the planned one — the member tree, shapes, data
-    types, fill values, chunk grids, codecs, dimension names and attributes,
-    georeferencing included — across measurements, conditions and quality,
-    for L1C and L2A, for x/y coordinates stored as int64 or as float64, and
-    for each way the write policy can differ from its default.
+    The plan describes the store `convert_s2_optimized` writes. For a CPM 3
+    product that holds data, read as a DataTree, every group and array
+    document the converter stores below the root equals the planned one — the
+    member tree, shapes, data types, fill values, chunk grids, codecs,
+    dimension names and attributes, georeferencing included — across
+    measurements, conditions and quality, for L1C and L2A, for each way the
+    write policy can differ from its default, and for products changed to
+    declare their coordinates and nodata in the other ways the converter
+    reads (`_MUTATIONS`).
 
     The root's own attributes are left out: the converter writes them (the
     product metadata and the STAC assets) in its consolidation step, and the
     plan leaves them empty.
     """
-    source_path = _product_with_data(path, tmp_path, coordinate_dtype)
+    source_path = _product_with_data(
+        path, tmp_path, None if mutation is None else _MUTATIONS[mutation]
+    )
     output_path = tmp_path / "output.zarr"
     convert_s2_optimized(
         dt_input=open_source_datatree(str(source_path)),
@@ -221,13 +323,10 @@ def test_plan_matches_the_converter_output(
         document.pop("consolidated_metadata", None)
         written[str(document_path.relative_to(output_path))] = document
 
-    source = zarr.open_group(source_path, mode="r", zarr_format=2)
-
-    def coordinate_values(array_path: str) -> np.ndarray | None:
-        member = source.get(array_path)
-        return np.asarray(member[...]) if isinstance(member, zarr.Array) else None
-
-    plan = plan_geozarr(load_sentinel2(source), coordinate_values=coordinate_values, policy=policy)
+    tree = open_source_datatree(str(source_path))
+    plan = plan_geozarr(
+        load_sentinel2(tree), coordinate_values=_tree_coordinates(tree), policy=policy
+    )
 
     assert written.keys() == plan.to_stored_metadata_json().keys()
     # the output model describes what the converter stores, root attributes included
@@ -403,60 +502,85 @@ def test_pyramid_refuses_an_unknown_layout_key() -> None:
         ReflectancePyramid.model_validate(pyramid)
 
 
+def _tile_epsg(document: dict[str, Any]) -> int:
+    """The EPSG code the product declares in its `stac_discovery` properties."""
+    code = document["attributes"]["stac_discovery"]["properties"]["proj:code"]
+    return int(code.removeprefix("EPSG:"))
+
+
 @pytest.mark.parametrize("path", _INPUT_PATHS, ids=lambda p: p.stem[:26])
 def test_plan_georeferencing_is_self_consistent(path: pathlib.Path) -> None:
     """
     Every planned level's spatial attributes derive from the product's own
-    band attributes: the transform is the level resolution over the finest
-    band's origin, the bbox is the transform applied to the level shape, and
-    the grid-mapping array holds the band's own CRS.
+    georeferencing, which CPM 3 products declare in `stac_discovery`: the
+    transform is the level resolution over the tile's upper-left corner, the
+    bbox is the transform applied to the level shape, and the grid-mapping
+    array holds the tile CRS.
     """
-    planned = _planned_reflectance(path)
-    finest = planned["members"][f"r{REFLECTANCE_SCALE_LEVELS[0]}m"]
-    band = next(v for k, v in finest["members"].items() if k.startswith("b"))
-    transform = band["attributes"]["proj:transform"]
-    x0, y0 = transform[2], transform[5]
-    epsg = band["attributes"]["proj:epsg"]
+    document = _read(path)
+    x0, y0 = _tile_origin(document)
+    epsg = _tile_epsg(document)
+    planned = plan_geozarr(Sentinel2Root.model_validate(document)).model_dump(mode="json")
+    reflectance = planned["members"]["measurements"]["members"]["reflectance"]
 
-    for name, level in planned["members"].items():
+    for name, level in reflectance["members"].items():
         meters = float(name[1:-1])
         attributes = level["attributes"]
         assert attributes["proj:code"] == f"EPSG:{epsg}"
         assert attributes["spatial:transform"] == [meters, 0.0, x0, 0.0, -meters, y0]
-        rows, cols = level["members"]["x"]["shape"][0], level["members"]["y"]["shape"][0]
-        rows, cols = cols, rows  # y is rows, x is cols
-        assert attributes["spatial:bbox"] == [
-            x0,
-            y0 - rows * meters,
-            x0 + cols * meters,
-            y0,
-        ]
+        rows, cols = level["members"]["y"]["shape"][0], level["members"]["x"]["shape"][0]
+        assert attributes["spatial:bbox"] == [x0, y0 - rows * meters, x0 + cols * meters, y0]
         crs = CRS.from_wkt(level["members"]["spatial_ref"]["attributes"]["crs_wkt"])
         assert crs.to_epsg() == epsg
 
 
 def test_load_sentinel2_keeps_the_model(tmp_path: pathlib.Path) -> None:
     """
-    `load_sentinel2` reads a Zarr store into the validated input model, and
-    the plan built from it equals the plan built from the source document.
+    `load_sentinel2` reads a Zarr V3 store, or the DataTree xarray opens from
+    it, into the validated input model, and the plan built from either equals
+    the plan built from the source document.
     """
     path = _INPUT_PATHS[0]
     document = _read(path)
     store_path = tmp_path / "s2.zarr"
-    write_hierarchy(GroupSpecV2.model_validate(document), LocalStore(store_path))
+    write_hierarchy(GroupSpec.model_validate(document), LocalStore(store_path))
+    expected = plan_geozarr(Sentinel2Root.model_validate(document))
 
-    root = load_sentinel2(zarr.open_group(store_path, mode="r", zarr_format=2))
-    assert isinstance(root, Sentinel2Root)
-    assert plan_geozarr(root) == plan_geozarr(Sentinel2Root.model_validate(document))
+    from_store = load_sentinel2(zarr.open_group(store_path, mode="r", zarr_format=3))
+    from_tree = load_sentinel2(open_source_datatree(str(store_path)))
+    assert isinstance(from_store, Sentinel2Root)
+    assert isinstance(from_tree, Sentinel2Root)
+    assert plan_geozarr(from_store) == expected
+    assert plan_geozarr(from_tree) == expected
 
 
 def test_load_sentinel2_refuses_non_s2(tmp_path: pathlib.Path) -> None:
-    """A store that is not a Sentinel-2 product is refused with a ValidationError."""
-    s1_path = next(pathlib.Path("tests/_test_data/s1_examples").glob("*.json"))
+    """
+    A store that is not a Sentinel-2 product is refused with a ValidationError:
+    here a Sentinel-1 product, which nests the same three groups under its
+    polarization groups.
+    """
+    s1_path = next(pathlib.Path("tests/_test_data/s1_grdh_examples").glob("*.json"))
     store_path = tmp_path / "s1.zarr"
-    write_hierarchy(GroupSpecV2.model_validate(_read(s1_path)), LocalStore(store_path))
+    write_hierarchy(GroupSpec.model_validate(_read(s1_path)), LocalStore(store_path))
     with pytest.raises(ValidationError):
-        load_sentinel2(zarr.open_group(store_path, mode="r", zarr_format=2))
+        load_sentinel2(zarr.open_group(store_path, mode="r", zarr_format=3))
+
+
+def test_plan_keeps_the_source_scl_flags() -> None:
+    """The SCL flag attributes the product declares win over the converter's
+    table (EOPF-Explorer/data-model#389); the table fills the ones it lacks."""
+    document = _read(_L2A_PATH)
+    _scl_with_flag_attributes(document)
+    source = _node(document, "conditions/mask/l2a_classification/r20m/scl")["attributes"]
+    planned = plan_geozarr(Sentinel2Root.model_validate(document)).model_dump(mode="json")
+    classification = planned["members"]["conditions"]["members"]["mask"]["members"][
+        "l2a_classification"
+    ]
+    for level in classification["members"].values():
+        attributes = level["members"]["scl"]["attributes"]
+        assert attributes["flag_values"] == source["flag_values"]
+        assert attributes["flag_meanings"] == source["flag_meanings"]
 
 
 def test_product_level_requires_stac_discovery_evidence() -> None:
@@ -469,18 +593,22 @@ def test_product_level_requires_stac_discovery_evidence() -> None:
         product_level(root)
 
 
-_EXTRA_ARRAY: dict[str, Any] = {
-    "zarr_format": 2,
-    "shape": [4, 4],
-    "chunks": [4, 4],
-    "dtype": "<u2",
-    "fill_value": 0,
-    "order": "C",
-    "filters": None,
-    "compressor": None,
-    "dimension_separator": "/",
-    "attributes": {"_ARRAY_DIMENSIONS": ["y", "x"]},
-}
+def _array_document(
+    shape: tuple[int, ...], data_type: str | dict[str, Any], dimension_names: tuple[str, ...]
+) -> dict[str, Any]:
+    """A Zarr V3 array document of one chunk, with no attributes."""
+    return {
+        "zarr_format": 3,
+        "node_type": "array",
+        "shape": list(shape),
+        "data_type": data_type,
+        "chunk_grid": {"name": "regular", "configuration": {"chunk_shape": list(shape)}},
+        "chunk_key_encoding": {"name": "default", "configuration": {"separator": "/"}},
+        "fill_value": 0,
+        "codecs": [{"name": "bytes", "configuration": {"endian": "little"}}],
+        "dimension_names": list(dimension_names),
+        "attributes": {},
+    }
 
 
 def test_input_refuses_an_array_beside_the_footprint_levels() -> None:
@@ -490,7 +618,7 @@ def test_input_refuses_an_array_beside_the_footprint_levels() -> None:
     footprint = document["members"]["conditions"]["members"]["mask"]["members"][
         "detector_footprint"
     ]
-    footprint["members"]["extra"] = _EXTRA_ARRAY
+    footprint["members"]["extra"] = _array_document((4, 4), "uint16", ("y", "x"))
     with pytest.raises(ValidationError, match="extra"):
         Sentinel2Root.model_validate(document)
 
@@ -499,43 +627,41 @@ def test_input_refuses_a_group_where_geometry_holds_an_array() -> None:
     """The members of `conditions/geometry` are arrays."""
     document = _read(_INPUT_PATHS[0])
     geometry = document["members"]["conditions"]["members"]["geometry"]
-    geometry["members"]["sun_angles"] = {"zarr_format": 2, "attributes": {}, "members": {}}
+    geometry["members"]["sun_angles"] = {
+        "zarr_format": 3,
+        "node_type": "group",
+        "attributes": {},
+        "members": {},
+    }
     with pytest.raises(ValidationError, match="sun_angles"):
         Sentinel2Root.model_validate(document)
 
 
-def test_plan_carries_a_datetime_array_in_its_v3_form() -> None:
-    """A carried V2 datetime array is planned with the Zarr V3 form zarr-python
-    writes, `numpy.datetime64` with its unit, which the GeoZarr scope claims."""
+def test_plan_carries_a_datetime_array() -> None:
+    """A carried datetime array keeps its Zarr V3 data type, `numpy.datetime64`
+    with its unit, which the GeoZarr scope claims."""
     document = _read(_INPUT_PATHS[0])
-    cams = document["members"]["conditions"]["members"]["meteorology"]["members"]["cams"]
-    cams["members"]["observed"] = {
-        **_EXTRA_ARRAY,
-        "shape": [3],
-        "chunks": [3],
-        "dtype": "<M8[ns]",
-        "attributes": {"_ARRAY_DIMENSIONS": ["observed"]},
+    datetime64 = {"name": "numpy.datetime64", "configuration": {"unit": "ns", "scale_factor": 1}}
+    observed = {**_array_document((3,), datetime64, ("observed",)), "fill_value": "NaT"}
+    document["members"]["conditions"]["members"]["meteorology"] = {
+        "zarr_format": 3,
+        "node_type": "group",
+        "attributes": {},
+        "members": {
+            "cams": {
+                "zarr_format": 3,
+                "node_type": "group",
+                "attributes": {},
+                "members": {"observed": observed},
+            }
+        },
     }
     plan = plan_geozarr(Sentinel2Root.model_validate(document))
-    conditions = plan.members.get("conditions")
-    assert conditions is not None
-    meteorology = conditions.members.get("meteorology")
-    assert meteorology is not None
-    planned_cams = meteorology.members.get("cams")
-    assert planned_cams is not None
-    observed = planned_cams.members["observed"].model_dump(mode="json")
-    assert observed["data_type"] == {
-        "name": "numpy.datetime64",
-        "configuration": {"unit": "ns", "scale_factor": 1},
-    }
-    assert observed["dimension_names"] == ["observed"]
-
-
-def _tile_epsg(path: pathlib.Path) -> int:
-    """The EPSG code of the product's finest reflectance band."""
-    finest = _read(path)["members"]["measurements"]["members"]["reflectance"]["members"]["r10m"]
-    band = next(v for k, v in finest["members"].items() if k.startswith("b"))
-    return int(band["attributes"]["proj:epsg"])
+    planned = plan.get_path("conditions/meteorology/cams/observed")
+    assert planned is not None
+    dumped = planned.model_dump(mode="json")
+    assert dumped["data_type"] == datetime64
+    assert dumped["dimension_names"] == ["observed"]
 
 
 def test_plan_georeferences_the_geometry_grids_at_their_nodes() -> None:
@@ -545,17 +671,17 @@ def test_plan_georeferences_the_geometry_grids_at_their_nodes() -> None:
     upper-left corner, so the transform starts there and is not moved by a
     half cell. Arrays without the (y, x) dimensions get no grid mapping.
     """
-    path = _INPUT_PATHS[0]
+    document = _read(_INPUT_PATHS[0])
     size, step, ulx, uly = 23, 5000.0, 600000.0, 7800000.0
     values = {
         "conditions/geometry/x": ulx + step * np.arange(size),
         "conditions/geometry/y": uly - step * np.arange(size),
     }
-    root = Sentinel2Root.model_validate(_read(path))
+    root = Sentinel2Root.model_validate(document)
     planned = plan_geozarr(root, coordinate_values=values.get).model_dump(mode="json")
     geometry = planned["members"]["conditions"]["members"]["geometry"]
     attrs = geometry["attributes"]
-    assert attrs["proj:code"] == f"EPSG:{_tile_epsg(path)}"
+    assert attrs["proj:code"] == f"EPSG:{_tile_epsg(document)}"
     assert attrs["spatial:dimensions"] == ["y", "x"]
     assert attrs["spatial:registration"] == "node"
     assert attrs["spatial:shape"] == [size, size]
@@ -582,28 +708,29 @@ def test_plan_carries_an_irregular_geometry_grid_without_georeferencing() -> Non
     assert "spatial_ref" not in geometry["members"]
 
 
-def test_plan_georeferences_footprints_without_proj_attributes_from_the_tile() -> None:
+def test_plan_georeferences_the_masks_from_the_tile() -> None:
     """
-    A detector-footprint level whose arrays carry no proj attributes (as in
-    native Zarr V3 products) declares the tile CRS, pixel-registered at its
-    resolution from the tile origin (EOPF-Explorer/data-model#346).
+    The mask arrays of CPM 3 products carry no proj attributes. A
+    detector-footprint level declares the tile CRS, pixel-registered at its
+    resolution from the tile origin (EOPF-Explorer/data-model#346), and every
+    (y, x) mask array, in the footprints and in the classification pyramid,
+    references the level's grid mapping.
     """
-    path = _INPUT_PATHS[0]
-    document = _read(path)
-    footprint = document["members"]["conditions"]["members"]["mask"]["members"][
-        "detector_footprint"
-    ]["members"]["r60m"]
-    for array in footprint["members"].values():
-        for key in [k for k in array["attributes"] if k.startswith("proj:")]:
-            del array["attributes"][key]
+    document = _read(_L2A_PATH)
     planned = plan_geozarr(Sentinel2Root.model_validate(document)).model_dump(mode="json")
-    attrs = planned["members"]["conditions"]["members"]["mask"]["members"]["detector_footprint"][
-        "members"
-    ]["r60m"]["attributes"]
+    mask = planned["members"]["conditions"]["members"]["mask"]["members"]
+    footprint = mask["detector_footprint"]["members"]["r60m"]
     reflectance = planned["members"]["measurements"]["members"]["reflectance"]["members"]
-    assert attrs["proj:code"] == f"EPSG:{_tile_epsg(path)}"
-    assert attrs["spatial:registration"] == "pixel"
-    assert attrs["spatial:transform"] == reflectance["r60m"]["attributes"]["spatial:transform"]
+    assert footprint["attributes"]["proj:code"] == f"EPSG:{_tile_epsg(document)}"
+    assert footprint["attributes"]["spatial:registration"] == "pixel"
+    assert (
+        footprint["attributes"]["spatial:transform"]
+        == reflectance["r60m"]["attributes"]["spatial:transform"]
+    )
+    for level in (footprint, *mask["l2a_classification"]["members"].values()):
+        for name, array in level["members"].items():
+            if array.get("dimension_names") == ["y", "x"]:
+                assert array["attributes"]["grid_mapping"] == "spatial_ref", name
 
 
 @pytest.mark.parametrize(

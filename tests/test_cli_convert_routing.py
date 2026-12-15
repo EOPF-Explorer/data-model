@@ -32,7 +32,7 @@ def _convert_args(input_path: str, output_path: str, **overrides: Any) -> argpar
         dask_cluster=False,
         enable_sharding=False,
         no_s2_optimized=False,
-        no_s3_olci_optimized=False,
+        no_s3_optimized=False,
     )
     for key, value in overrides.items():
         setattr(ns, key, value)
@@ -88,7 +88,7 @@ def converter_spy(monkeypatch: pytest.MonkeyPatch) -> dict[str, dict[str, Any]]:
 
     monkeypatch.setattr(cli, "convert_s2_optimized", fake_s2)
     monkeypatch.setattr(cli, "create_geozarr_dataset", fake_generic)
-    monkeypatch.setattr(cli, "convert_olci_optimized", fake_olci)
+    monkeypatch.setattr(cli, "convert_s3_optimized", fake_olci)
     return calls
 
 
@@ -133,7 +133,7 @@ def test_convert_command_routes_olci_with_raw_input(
 ) -> None:
     """Sentinel-3 OLCI inputs are auto-routed to the OLCI converter with raw input.
 
-    convert_olci_optimized requires the source opened with
+    convert_s3_optimized requires the source opened with
     ``mask_and_scale=False``: radiance must arrive packed (uint16 with CF
     scale_factor/add_offset in .attrs), not CF-decoded to float.
     """
@@ -156,16 +156,16 @@ def test_convert_command_routes_olci_with_raw_input(
     assert "scale_factor" in radiance.attrs
 
 
-def test_convert_command_no_s3_olci_optimized_forces_generic(
+def test_convert_command_no_s3_optimized_forces_generic(
     s3_olci_group_example: Path,
     tmp_path: Path,
     converter_spy: dict[str, dict[str, Any]],
 ) -> None:
-    """--no-s3-olci-optimized sends Sentinel-3 OLCI inputs down the generic path."""
+    """--no-s3-optimized sends Sentinel-3 OLCI inputs down the generic path."""
     args = _convert_args(
         str(s3_olci_group_example),
         str(tmp_path / "out.zarr"),
-        no_s3_olci_optimized=True,
+        no_s3_optimized=True,
     )
     cli.convert_command(args)
 

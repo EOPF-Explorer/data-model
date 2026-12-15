@@ -14,8 +14,8 @@ the plan (copying and coarsening chunks into the planned arrays) is a
 separate, data-plane step.
 
 Everything the plan emits is derived from the input model's own metadata:
-EOPF products carry `long_name`, the `proj:*` attributes, and the CF packing
-attributes on every band, so the output documents (band arrays retyped and
+EOPF products carry `long_name` and the CF packing attributes on every band,
+and the tile's georeferencing in `stac_discovery`, so the output documents (band arrays retyped and
 laid out by the `WritePolicy`, per-level coordinate arrays, `spatial_ref`
 grid-mapping arrays, the spatial/proj convention attributes, and the
 multiscales layout) are all computable from the input document and the
@@ -47,20 +47,20 @@ import numpy as np
 import structlog
 import xarray as xr
 from pydantic import BaseModel, ConfigDict, Field
-from pydantic_zarr.v2 import GroupSpec as GroupSpecV2
-from pydantic_zarr.v2 import is_array_spec as is_array_spec_v2
-from pydantic_zarr.v2 import is_group_spec as is_group_spec_v2
 from pydantic_zarr.v3 import ArraySpec as ArraySpecV3
 from pydantic_zarr.v3 import GroupSpec as GroupSpecV3
-from pydantic_zarr.v3 import dtype_default_fill_value, parse_dtype_v3
+from pydantic_zarr.v3 import dtype_default_fill_value, is_array_spec, is_group_spec, parse_dtype_v3
 from pyproj import CRS
 from typing_extensions import TypedDict
+from xarray.backends.zarr import FillValueCoder
+from zarr.core.dtype import get_data_type_from_json
 from zarr_cm import ConventionMetadataObject
 from zarr_cm.multiscales import CMO as MULTISCALES_CMO
 from zarr_cm.proj import CMO as PROJ_CMO
 from zarr_cm.spatial import CMO as SPATIAL_CMO
 from zarr_metadata.typed_json import check
 
+from eopf_geozarr.conversion.utils import sanitize_array_attrs
 from eopf_geozarr.data_api.datatree import group_spec_from_datatree
 from eopf_geozarr.data_api.geozarr.scope import GEOZARR_SCOPE
 from eopf_geozarr.data_api.geozarr.v3 import DataArray
@@ -78,9 +78,7 @@ from eopf_geozarr.zarr_io import read_documents
 
 if TYPE_CHECKING:
     import zarr
-    from pydantic_zarr.v2 import AnyArraySpec as AnyArraySpecV2
-    from pydantic_zarr.v2 import AnyGroupSpec as AnyGroupSpecV2
-    from pydantic_zarr.v3 import FillValue
+    from pydantic_zarr.v3 import AnyArraySpec, AnyGroupSpec, FillValue
     from zarr_metadata.v3.chunk_grid.regular import RegularChunkGridObject
     from zarr_metadata.v3.codec.blosc import BloscCodecObject
     from zarr_metadata.v3.codec.bytes import BytesCodecObject
@@ -127,9 +125,10 @@ class WritePolicy(BaseModel):
     enable_sharding: bool = True
     #: The blosc-zstd compression level of the data arrays.
     compression_level: Annotated[int, Field(ge=0, le=9)] = 3
-    #: Whether the packed reflectance bands are stored as decoded float32
-    #: values that the Zarr `scale_offset` and `cast_value` codecs pack, in
-    #: place of the ESA packed integers with CF scale attributes.
+    #: Whether the CF-packed arrays (the reflectance bands, and carried ones
+    #: such as `aot` and `wvp`) are stored as decoded float32 values that the
+    #: Zarr `scale_offset` and `cast_value` codecs pack, in place of the ESA
+    #: packed integers with CF scale attributes.
     scale_offset_codec: bool = False
 
 
@@ -141,8 +140,8 @@ DEFAULT_WRITE_POLICY: Final = WritePolicy()
 _CF_PACKING_ATTRS = ("add_offset", "scale_factor", "valid_max", "valid_min")
 
 #: Band attributes carried from the input document, in the order they are
-#: carried; everything else (xarray bookkeeping such as `_ARRAY_DIMENSIONS`
-#: and `_eopf_attrs`, and the per-band `proj:wkt2`, which the per-level
+#: carried; everything else (the EOPF bookkeeping such as `_eopf_attrs`,
+#: `dtype` and `fill_value`, and the per-band `proj:wkt2`, which the per-level
 #: `spatial_ref` array carries instead) is dropped.
 _BAND_ATTR_CARRY = (
     "add_offset",
@@ -152,6 +151,7 @@ _BAND_ATTR_CARRY = (
     "proj:shape",
     "proj:transform",
     "scale_factor",
+    "short_name",
     "valid_max",
     "valid_min",
 )
@@ -173,9 +173,15 @@ def load_sentinel2(source: zarr.Group | xr.DataTree) -> Sentinel2Root:
     and attributes the GeoZarr plan reads, validated (member structure by the
     closed TypedDicts, attributes by the attribute models). A DataTree is
     read through its GroupSpec-shaped view (`group_spec_from_datatree`), so a
-    tree built in memory or backed by a non-V2 store validates like a V2
-    store does. Raises `pydantic.ValidationError` when the source is not a
-    Sentinel-2 product.
+    tree built in memory validates like the Zarr V3 store xarray would write
+    it. Raises `ValueError` (a `pydantic.ValidationError` for a Zarr V3
+    source) when the source is not a Sentinel-2 product.
+
+    The plan reads the model as the converter holds a product opened with CF
+    decoding (`mask_and_scale=True`, as the Sentinel-2 CLI opens it): a raw
+    tree's view is the same as a decoded one's, so a conversion of a raw tree
+    can differ from the plan in the attributes and fills of arrays that
+    declare a CF `_FillValue`.
     """
     if isinstance(source, xr.DataTree):
         # from_attributes: validate the plain spec's fields as the typed model's
@@ -317,22 +323,28 @@ def _number(value: object) -> float | None:
     return float(value)
 
 
-def _reflectance_band(
+def _packed_array(
     attributes: dict[str, object],
     shape: tuple[int, ...],
     dimension_names: tuple[str, ...],
+    dtype: np.dtype,
     policy: WritePolicy,
 ) -> DataArray:
     """
-    One reflectance band array. `attributes` describe the band as the ESA
-    product packs it: uint16 with CF `scale_factor` and `add_offset`. That
-    is the stored form, unless `policy` asks for the `scale_offset` codec and
-    the band has a non-trivial packing: then the band stores the decoded
-    float32 values, which the `scale_offset` and `cast_value` codecs pack
-    into the same integers, NaN is the fill value and maps to the band's
-    nodata integer (0 when it declares none), and the CF packing attributes
-    are dropped.
+    One packed data array (a reflectance band, or a CF-packed carried array
+    such as `aot`). `attributes` describe the array as the ESA product packs
+    it: integers of `dtype` with CF `scale_factor` and `add_offset`, and the
+    nodata integer as `_FillValue` (the fill value too; zero when it declares
+    none). That is the stored form, unless `policy` asks for the
+    `scale_offset` codec and the packing is not trivial: then the array stores
+    the decoded float32 values, which the `scale_offset` and `cast_value`
+    codecs pack into the same integers, NaN is the fill value and maps to the
+    nodata integer (the lowest integer of `dtype` when it declares none), and
+    the CF packing attributes are dropped.
     """
+    data_type = parse_dtype_v3(dtype, scope=GEOZARR_SCOPE)
+    nodata = attributes.get("_FillValue")
+    declared = nodata if isinstance(nodata, int) and not isinstance(nodata, bool) else None
     scale_factor = _number(attributes.get("scale_factor", 1.0))
     add_offset = _number(attributes.get("add_offset", 0.0))
     if (
@@ -341,17 +353,21 @@ def _reflectance_band(
         or add_offset is None
         or (scale_factor, add_offset) == (1.0, 0.0)
     ):
-        return _band_array(attributes, shape, "uint16", 0, dimension_names, 2, policy)
-    nodata = attributes.get("_FillValue")
-    sentinel = nodata if isinstance(nodata, int) and not isinstance(nodata, bool) else 0
-    scale_offset: ScaleOffsetCodecObject = {
-        "name": "scale_offset",
-        "configuration": {"offset": add_offset, "scale": 1.0 / scale_factor},
-    }
+        fill_value: FillValue = 0 if declared is None else declared
+        return _band_array(
+            attributes, shape, data_type, fill_value, dimension_names, dtype.itemsize, policy
+        )
+    sentinel = int(np.iinfo(dtype).min) if declared is None else declared
+    # zarr-python leaves out a parameter at its default (offset 0, scale 1)
+    scale_offset: ScaleOffsetCodecObject = {"name": "scale_offset", "configuration": {}}
+    if add_offset != 0.0:
+        scale_offset["configuration"]["offset"] = add_offset
+    if scale_factor != 1.0:
+        scale_offset["configuration"]["scale"] = 1.0 / scale_factor
     cast_value: CastValueCodecObject = {
         "name": "cast_value",
         "configuration": {
-            "data_type": "uint16",
+            "data_type": dtype.name,
             "scalar_map": {"encode": (("NaN", sentinel),), "decode": ((sentinel, "NaN"),)},
         },
     }
@@ -363,23 +379,14 @@ def _reflectance_band(
         "float32",
         "NaN",
         dimension_names,
-        2,
+        dtype.itemsize,
         policy,
         filters=(scale_offset, cast_value),
     )
 
 
-def _plan_coordinate(name: str, size: int) -> DataArray:
-    """The `x` or `y` array of a generated level: float64, NaN-filled, one chunk."""
-    # create_default supplies the one-chunk grid, the `/` chunk key encoding
-    # and the little-endian bytes codec
-    return DataArray.create_default(
-        attributes={"_FillValue": _NAN_FLOAT64_B64},
-        shape=(size,),
-        data_type="float64",
-        fill_value="NaN",
-        dimension_names=(name,),
-    )
+#: The stored data type of the reflectance bands.
+_REFLECTANCE_DTYPE: Final = np.dtype("uint16")
 
 
 class GridMappingAttrs(TypedDict, closed=True):
@@ -809,20 +816,20 @@ def plan_reflectance(
     `REFLECTANCE_SCALE_LEVELS`, native levels carried from the input (with
     the product level's finer bands injected), coarser levels derived from
     the level before them, each holding uint16 band arrays, `x`/`y`
-    coordinates (the input's own arrays on a native level, float64 on a
-    generated one) and a `spatial_ref` grid-mapping array, under a
+    coordinates (the input's own arrays on a native level; on a generated one,
+    the previous level's data type when it is a float, else float64) and a `spatial_ref` grid-mapping array, under a
     multiscales layout attribute. `policy` chunks, compresses and packs the
     bands.
     """
     return _plan_reflectance(root, policy)[0]
 
 
-def _input_bands(level: Sentinel2ResolutionDataset) -> dict[str, AnyArraySpecV2]:
+def _input_bands(level: Sentinel2ResolutionDataset) -> dict[str, AnyArraySpec]:
     """The band arrays of one input resolution dataset, by name (`b02`, `b8a`, ...)."""
     return {
         name: member
         for name, member in level.members.items()
-        if name.startswith("b") and is_array_spec_v2(member)
+        if name.startswith("b") and is_array_spec(member)
     }
 
 
@@ -931,7 +938,7 @@ def _plan_reflectance(
             level_shape = next(iter(planned.values()))[1]
 
         bands = {
-            name: _reflectance_band(attributes, shape, dims, policy)
+            name: _packed_array(attributes, shape, dims, _REFLECTANCE_DTYPE, policy)
             for name, (attributes, shape, dims) in planned.items()
         }
         planned_levels[meters] = planned
@@ -939,6 +946,7 @@ def _plan_reflectance(
         shape2d = (rows, cols)
         x_source = None if native_level is None else native_level.members.get("x")
         y_source = None if native_level is None else native_level.members.get("y")
+        previous_level = None if previous_meters is None else levels[previous_meters]
         level_attributes[meters] = _level_spatial_attributes(
             meters=meters, shape=shape2d, origin=origin, epsg=epsg
         )
@@ -949,8 +957,20 @@ def _plan_reflectance(
                 "attributes": level_attributes[meters],
                 "members": {
                     **bands,
-                    "x": _plan_level_coordinate("x", cols, x_source, policy),
-                    "y": _plan_level_coordinate("y", rows, y_source, policy),
+                    "x": _plan_level_coordinate(
+                        "x",
+                        cols,
+                        x_source,
+                        None if previous_level is None else previous_level.members["x"],
+                        policy,
+                    ),
+                    "y": _plan_level_coordinate(
+                        "y",
+                        rows,
+                        y_source,
+                        None if previous_level is None else previous_level.members["y"],
+                        policy,
+                    ),
                     "spatial_ref": _plan_spatial_ref(wkt2, native=native),
                 },
             }
@@ -1020,116 +1040,274 @@ AUX_MULTISCALE_LEVELS: dict[str, tuple[int, ...]] = {
     "quality/atmosphere": (10, 20, 60, 120, 360, 720),
 }
 
-#: Attribute keys never carried into the output: xarray's dimension
-#: bookkeeping, the EOPF source bag, the fill value (which lives in the array
-#: document, re-added as a CF attribute only for floats), and the geo-proj
-#: convention keys that belong on the enclosing group.
-_DROPPED_ATTRS = frozenset(
-    {"_ARRAY_DIMENSIONS", "_eopf_attrs", "_FillValue", "proj:code", "proj:wkt2", "proj:projjson"}
-)
+#: The CF scaling attributes.
+_CF_SCALING_ATTRS = ("scale_factor", "add_offset")
 
 
-def _attrs(node: AnyArraySpecV2 | AnyGroupSpecV2) -> Mapping[str, object]:
+def _attrs(node: AnyArraySpec | AnyGroupSpec) -> Mapping[str, object]:
     """The attributes of an input node, as its document holds them (an
     attributes model dumped by its aliases)."""
     return node.to_metadata_json().get("attributes", {})
 
 
-def _carried_array_attributes(
-    attrs: Mapping[str, object], *, is_float: bool, grid_mapping: bool, name: str
-) -> dict[str, object]:
-    """The output attributes of a carried array: sanitized, with the CF float
-    fill, the grid-mapping reference and the SCL flag table added."""
-    out = {key: value for key, value in attrs.items() if key not in _DROPPED_ATTRS}
-    if is_float:
-        out["_FillValue"] = _NAN_FLOAT64_B64
-    if grid_mapping:
-        out["grid_mapping"] = "spatial_ref"
-    if name == "scl":
-        # the converter's SCL flag table and NO_DATA fill declaration
-        out.update(SCL_ATTRS)
-        out["_FillValue"] = SCL_NODATA
-    return out
+def _sanitized_attributes(attrs: Mapping[str, object], *, decoded_float: bool) -> dict[str, object]:
+    """The input attributes the converter keeps on an array, by the converter's
+    own rule (`sanitize_array_attrs`)."""
+    return sanitize_array_attrs(dict(attrs), is_decoded_float=decoded_float)
+
+
+def _reads_as_float(attrs: Mapping[str, object], dtype: np.dtype) -> bool:
+    """
+    Whether the converter holds the array as floats, as xarray reads it with
+    CF decoding: float arrays, and integer arrays that declare a CF
+    `_FillValue` and no scaling (a trivial scaling makes the converter restore
+    the integers; a non-trivial one makes the array CF-packed). The converter
+    drops the raw-encoding attributes of those.
+    """
+    if dtype.kind == "f":
+        return True
+    return (
+        dtype.kind in "iu"
+        and "_FillValue" in attrs
+        and not any(key in attrs for key in _CF_SCALING_ATTRS)
+    )
+
+
+def _float_json(value: float) -> FillValue:
+    """A float fill value in the JSON form zarr-python writes."""
+    if np.isnan(value):
+        return "NaN"
+    if np.isinf(value):
+        return "Infinity" if value > 0 else "-Infinity"
+    return value
+
+
+def _float_fill(attrs: Mapping[str, object], dtype: np.dtype) -> tuple[str, FillValue]:
+    """
+    The `_FillValue` attribute (in xarray's base64 spelling) and the fill
+    value the converter writes for a float data array. A CF `_FillValue` is
+    both. The EOPF `fill_value` attribute, when the array declares no CF one,
+    is declared as `_FillValue` over the NaN fill. With neither, both are NaN.
+    """
+    stored = attrs.get("_FillValue")
+    if isinstance(stored, str | int | float) and not isinstance(stored, bool):
+        nodata = float(np.asarray(FillValueCoder.decode(stored, dtype), dtype=np.float64))
+        return FillValueCoder.encode(nodata, dtype), _float_json(nodata)
+    declared = attrs.get("fill_value")
+    if isinstance(declared, str):
+        # xarray coerces a numeric string to the array's floats
+        try:
+            declared = float(declared)
+        except ValueError:
+            declared = None
+    value = _number(declared)
+    if value is not None:
+        # xarray casts the declared nodata to the array's data type
+        return FillValueCoder.encode(float(dtype.type(value)), dtype), "NaN"
+    return _NAN_FLOAT64_B64, "NaN"
+
+
+def _nodata(attrs: Mapping[str, object]) -> int | None:
+    """
+    The declared nodata integer of an integer input array: its CF
+    `_FillValue`, else the EOPF `fill_value` attribute (the only one Zarr V3
+    CPM products declare). Each may be an integer, an integral float or an
+    integer string, as the converter's `int()` reads it. None when it
+    declares neither.
+    """
+    for key in ("_FillValue", "fill_value"):
+        value = attrs.get(key)
+        if isinstance(value, str):
+            # xarray coerces a numeric string to the array's integers
+            try:
+                value = int(value)
+            except ValueError:
+                continue
+        if isinstance(value, float) and value.is_integer():
+            value = int(value)
+        if isinstance(value, int) and not isinstance(value, bool):
+            return value
+    return None
+
+
+def _cf_packing(attrs: Mapping[str, object], dtype: np.dtype) -> tuple[float, float] | None:
+    """
+    The (scale_factor, add_offset) of an input array the converter treats as
+    CF-packed: integers with a non-trivial scaling. None for any other array.
+    """
+    if not any(key in attrs for key in _CF_SCALING_ATTRS) or dtype.kind not in "iu":
+        return None
+    scale_factor = _number(attrs.get("scale_factor", 1.0))
+    add_offset = _number(attrs.get("add_offset", 0.0))
+    if scale_factor is None or add_offset is None or (scale_factor, add_offset) == (1.0, 0.0):
+        return None
+    return scale_factor, add_offset
 
 
 def _plan_carried_array(
     name: str,
-    array: AnyArraySpecV2,
+    array: AnyArraySpec,
     policy: WritePolicy,
     *,
     spatial: bool,
     grid_mapping_yx: bool = False,
 ) -> DataArray:
     """
-    One carried (non-reflectance) array, translated to its output document:
-    coordinate arrays (an array whose only dimension is its own name, `x`
-    and `y` included) keep their data type uncompressed, and data arrays are
-    chunked and compressed by `policy`.
+    One carried (non-reflectance) array, translated to its output document as
+    the converter writes it:
+
+    - a coordinate array (one whose only dimension is its own name, `x` and
+      `y` included) keeps its data type, uncompressed, in one chunk;
+    - a CF-packed integer array is a packed data array (see `_packed_array`),
+      its nodata integer declared as `_FillValue`;
+    - any other data array keeps its data type, without a trivial scaling;
+      floats declare their nodata as `_FillValue` (see `_float_fill`, NaN
+      when they declare none), and integers declare their nodata integer
+      (SCL its NO_DATA class when it has none) as `_FillValue` and fill value.
+
+    Data arrays are chunked and compressed by `policy`.
     """
     attrs = _attrs(array)
-    dims_raw = attrs.get("_ARRAY_DIMENSIONS")
-    if not isinstance(dims_raw, (list, tuple)):
-        msg = f"Array {name!r} carries no _ARRAY_DIMENSIONS attribute"
+    dims = _dims_of(array)
+    if len(dims) != len(array.shape):
+        msg = f"Array {name!r} does not name each of its dimensions"
         raise TypeError(msg)
-    dims = tuple(str(dim) for dim in dims_raw)
     shape = array.shape
-    parsed = np.dtype(str(array.dtype))
-    # the Zarr V3 form zarr-python writes for the V2 dtype, in the GeoZarr scope
-    data_type = parse_dtype_v3(parsed, scope=GEOZARR_SCOPE)
-    # NaN for floats (the converter's CF fill); otherwise the default zarr-python
-    # uses for the data type
-    fill_value: FillValue = (
-        "NaN" if parsed.kind == "f" else dtype_default_fill_value(data_type, scope=GEOZARR_SCOPE)
+    parsed = _numpy_dtype(array)
+    is_float = parsed.kind == "f"
+    data_type = array.data_type
+    # an array references the grid mapping when it carries proj attributes,
+    # or, in a group georeferenced from the tile, when it spans (y, x)
+    grid_mapping = (spatial and "proj:epsg" in attrs) or (
+        grid_mapping_yx and dims[-2:] == ("y", "x")
     )
-    attributes = _carried_array_attributes(
-        attrs,
-        is_float=parsed.kind == "f",
-        # an array references the grid mapping when it carries proj attributes,
-        # or, in a group georeferenced from the tile, when it spans (y, x)
-        grid_mapping=(spatial and "proj:epsg" in attrs)
-        or (grid_mapping_yx and dims[-2:] == ("y", "x")),
-        name=name,
-    )
+
     if dims == (name,):
         # a coordinate array: one chunk, uncompressed (create_default supplies
         # the one-chunk grid and the `/` chunk key encoding)
+        attributes = _sanitized_attributes(attrs, decoded_float=False)
+        if is_float:
+            attributes["_FillValue"] = _NAN_FLOAT64_B64
+        if grid_mapping:
+            attributes["grid_mapping"] = "spatial_ref"
         return DataArray.create_default(
             attributes=attributes,
             shape=shape,
             data_type=data_type,
-            fill_value=fill_value,
+            fill_value="NaN"
+            if is_float
+            else dtype_default_fill_value(data_type, scope=GEOZARR_SCOPE),
             codecs=(_BYTES_LITTLE,),
             dimension_names=dims,
         )
+
+    packing = _cf_packing(attrs, parsed)
+    if packing is not None:
+        attributes = _sanitized_attributes(attrs, decoded_float=True)
+        attributes["scale_factor"], attributes["add_offset"] = packing
+        nodata = _nodata(attrs)
+        if nodata is not None:
+            attributes["_FillValue"] = nodata
+        if grid_mapping:
+            attributes["grid_mapping"] = "spatial_ref"
+        return _packed_array(attributes, shape, dims, parsed, policy)
+
+    attributes = {
+        key: value
+        for key, value in _sanitized_attributes(
+            attrs, decoded_float=_reads_as_float(attrs, parsed)
+        ).items()
+        if key not in _CF_SCALING_ATTRS
+    }
+    fill_value: FillValue
+    if is_float:
+        attributes["_FillValue"], fill_value = _float_fill(attrs, parsed)
+    else:
+        nodata = _nodata(attrs)
+        if nodata is None and name == "scl":
+            # the converter declares the SCL NO_DATA class when the source declares none
+            nodata = SCL_NODATA
+        if nodata is not None:
+            attributes["_FillValue"] = nodata
+        fill_value = (
+            dtype_default_fill_value(data_type, scope=GEOZARR_SCOPE) if nodata is None else nodata
+        )
+    if name == "scl":
+        # the converter's SCL flag table fills the keys the source lacks: the
+        # source's own flag attributes win
+        for key, value in SCL_ATTRS.items():
+            attributes.setdefault(key, value)
+    if grid_mapping:
+        attributes["grid_mapping"] = "spatial_ref"
     return _band_array(attributes, shape, data_type, fill_value, dims, parsed.itemsize, policy)
 
 
 def _plan_level_coordinate(
-    name: str, size: int, source: AnyArraySpecV2 | None, policy: WritePolicy
+    name: str,
+    size: int,
+    source: AnyArraySpec | None,
+    previous: DataArray | None,
+    policy: WritePolicy,
 ) -> DataArray:
     """
     The `x` or `y` array of one pyramid level. A native level carries the
-    input's own coordinate array, data type included (the int64 metres of an
-    ESA product stay int64); a generated level, which has no input array,
-    gets the float64 coordinate array.
+    input's own coordinate array, data type and attributes included; a
+    generated level, which has no input array, takes the attributes of the
+    level before it (`previous`), as the converter derives each level from the
+    one before it. Its values are block means of the previous level's, so a
+    float coordinate keeps its data type and fill, and an integer one becomes
+    NaN-filled float64.
     """
-    if source is None:
-        return _plan_coordinate(name, size)
-    return _plan_carried_array(name, source, policy, spatial=False)
+    if source is not None:
+        return _plan_carried_array(name, source, policy, spatial=False)
+    if previous is None:
+        msg = f"The {name} coordinate of a generated level has no level before it"
+        raise ValueError(msg)
+    attributes = previous.attributes.model_dump()
+    data_type = previous.data_type
+    fill_value = previous.fill_value
+    if _numpy_dtype(previous).kind != "f":
+        data_type, fill_value = "float64", "NaN"
+        attributes["_FillValue"] = _NAN_FLOAT64_B64
+    # create_default supplies the one-chunk grid, the `/` chunk key encoding
+    # and the little-endian bytes codec
+    return DataArray.create_default(
+        attributes=attributes,
+        shape=(size,),
+        data_type=data_type,
+        fill_value=fill_value,
+        dimension_names=(name,),
+    )
 
 
-def _carried_arrays(group: AnyGroupSpecV2) -> dict[str, AnyArraySpecV2]:
+def _generated_source(member: AnyArraySpec, factor: int) -> AnyArraySpec:
+    """
+    The input-shaped array a generated pyramid level derives from the level
+    before it, coarsened by `factor`. The converter builds the level from the
+    previous level's variable after sanitizing its attributes, so an array it
+    holds as floats has lost its EOPF `fill_value` (its CF `_FillValue`, kept
+    in the encoding, carries over).
+    """
+    shape = tuple(dim // factor for dim in member.shape)
+    attrs = dict(_attrs(member))
+    dtype = _numpy_dtype(member)
+    if _cf_packing(attrs, dtype) is None and _reads_as_float(attrs, dtype):
+        attrs.pop("fill_value", None)
+    return member.replace(shape=shape, attributes=attrs)
+
+
+def _carried_arrays(group: AnyGroupSpec) -> dict[str, AnyArraySpec]:
     """The group's non-scalar arrays (scalar arrays are dropped)."""
     return {
         name: member
         for name, member in group.members.items()
-        if is_array_spec_v2(member) and len(member.shape) > 0
+        if is_array_spec(member) and len(member.shape) > 0
     }
 
 
 def _spatial_anchor(
-    arrays: Mapping[str, AnyArraySpecV2],
-) -> tuple[str, AnyArraySpecV2] | None:
+    arrays: Mapping[str, AnyArraySpec],
+) -> tuple[str, AnyArraySpec] | None:
     """The first array carrying proj attributes, with its name, if any."""
     for name, member in arrays.items():
         if "proj:epsg" in _attrs(member):
@@ -1140,7 +1318,7 @@ def _spatial_anchor(
 _Transform6 = tuple[float, float, float, float, float, float]
 
 
-def _proj_of(name: str, array: AnyArraySpecV2) -> tuple[_Transform6, int, str]:
+def _proj_of(name: str, array: AnyArraySpec) -> tuple[_Transform6, int, str]:
     """The (transform, EPSG, WKT2) a proj-bearing input array carries."""
     attrs = _attrs(array)
     transform = attrs.get("proj:transform")
@@ -1167,14 +1345,22 @@ def level_meters(path: str) -> int | None:
     return int(match.group(1)) if match else None
 
 
-def _dims_of(array: AnyArraySpecV2) -> tuple[str, ...]:
-    """The dimension names an input array declares (`_ARRAY_DIMENSIONS`)."""
-    dims = _attrs(array).get("_ARRAY_DIMENSIONS")
-    return tuple(str(dim) for dim in dims) if isinstance(dims, (list, tuple)) else ()
+def _dims_of(array: AnyArraySpec) -> tuple[str, ...]:
+    """The dimension names an input array declares, or `()` when it names
+    none (a `None` entry leaves that dimension unnamed)."""
+    names = array.dimension_names
+    if names is None or any(name is None for name in names):
+        return ()
+    return tuple(str(name) for name in names)
+
+
+def _numpy_dtype(array: AnyArraySpec) -> np.dtype:
+    """The numpy data type zarr-python reads an input array's Zarr V3 data type as."""
+    return get_data_type_from_json(array.data_type, zarr_format=3).to_native_dtype()
 
 
 def _plan_dataset(
-    group: AnyGroupSpecV2,
+    group: AnyGroupSpec,
     path: str,
     policy: WritePolicy,
     coordinate_values: CoordinateValues | None = None,
@@ -1220,7 +1406,7 @@ def _plan_dataset(
 
 
 def _tile_attributes(
-    arrays: Mapping[str, AnyArraySpecV2],
+    arrays: Mapping[str, AnyArraySpec],
     path: str,
     coordinate_values: CoordinateValues | None,
     tile: _TileGeoreferencing | None,
@@ -1271,7 +1457,7 @@ def _tile_attributes(
 
 
 def _plan_aux_multiscale(
-    group: AnyGroupSpecV2,
+    group: AnyGroupSpec,
     path: str,
     scale_levels: tuple[int, ...],
     policy: WritePolicy,
@@ -1284,10 +1470,10 @@ def _plan_aux_multiscale(
     and the group gets the multiscales layout — resampled `nearest` when the
     arrays carry a flag table, `average` otherwise.
     """
-    input_levels: dict[int, AnyGroupSpecV2] = {}
+    input_levels: dict[int, AnyGroupSpec] = {}
     for meters in scale_levels:
         member = group.members.get(f"r{meters}m")
-        if is_group_spec_v2(member):
+        if is_group_spec(member):
             input_levels[meters] = member
     if not input_levels:
         msg = f"The {path} group holds none of the known resolution datasets"
@@ -1310,7 +1496,10 @@ def _plan_aux_multiscale(
         msg = f"The {path} group's finest level carries no proj attributes"
         raise ValueError(msg)
 
-    planned_levels: dict[int, dict[str, DataArray]] = {}
+    # per level, the input arrays its variables are planned from: a coarser
+    # level plans the arrays of the level before it at its own shape, so a
+    # coarsened variable keeps the attributes and stored form verbatim
+    source_levels: dict[int, dict[str, AnyArraySpec]] = {}
     level_attributes: dict[int, SpatialGroupAttrs] = {}
     members_out: dict[str, AuxiliaryLevel] = {}
     layout: list[LayoutEntry] = []
@@ -1318,14 +1507,14 @@ def _plan_aux_multiscale(
     uses_flags = False
 
     for meters in scale_levels:
-        variables: dict[str, DataArray] = {}
         native = meters in input_levels
         if native:
-            for name, member in _carried_arrays(input_levels[meters]).items():
-                if name in ("x", "y"):
-                    continue
-                variables[name] = _plan_carried_array(name, member, policy, spatial=True)
-            if not variables:
+            sources = {
+                name: member
+                for name, member in _carried_arrays(input_levels[meters]).items()
+                if name not in ("x", "y")
+            }
+            if not sources:
                 msg = f"The {path} r{meters}m dataset holds no arrays"
                 raise ValueError(msg)
         else:
@@ -1336,31 +1525,26 @@ def _plan_aux_multiscale(
                 )
                 raise ValueError(msg)
             factor = meters // previous_meters
-            for name, previous in planned_levels[previous_meters].items():
-                shape = tuple(dim // factor for dim in previous.shape)
-                data_type = previous.data_type
-                if not isinstance(data_type, str):
-                    msg = f"Cannot coarsen {path} variable {name!r} of data type {data_type!r}"
-                    raise TypeError(msg)
-                # a coarsened variable keeps its attributes verbatim
-                variables[name] = _band_array(
-                    previous.attributes.model_dump(),
-                    shape,
-                    data_type,
-                    previous.fill_value,
-                    previous.dimension_names or ("y", "x"),
-                    np.dtype(data_type).itemsize,
-                    policy,
-                )
+            sources = {
+                name: _generated_source(member, factor)
+                for name, member in source_levels[previous_meters].items()
+            }
+        source_levels[meters] = sources
+        # the level is georeferenced from the tile even when its arrays carry
+        # no proj attributes, so every (y, x) array references the grid mapping
+        variables: dict[str, DataArray] = {
+            name: _plan_carried_array(name, member, policy, spatial=True, grid_mapping_yx=True)
+            for name, member in sources.items()
+        }
         uses_flags = uses_flags or any(
             not {"flag_values", "flag_meanings", "flag_masks"}.isdisjoint(
                 variable.attributes.model_dump()
             )
             for variable in variables.values()
         )
-        planned_levels[meters] = variables
         rows, cols = next(iter(variables.values())).shape
         carried = _carried_arrays(input_levels[meters]) if native else {}
+        previous_level = None if previous_meters is None else members_out[f"r{previous_meters}m"]
         level_attributes[meters] = _level_spatial_attributes(
             meters=meters, shape=(rows, cols), origin=origin, epsg=epsg
         )
@@ -1370,8 +1554,20 @@ def _plan_aux_multiscale(
                 "attributes": level_attributes[meters],
                 "members": {
                     **variables,
-                    "x": _plan_level_coordinate("x", cols, carried.get("x"), policy),
-                    "y": _plan_level_coordinate("y", rows, carried.get("y"), policy),
+                    "x": _plan_level_coordinate(
+                        "x",
+                        cols,
+                        carried.get("x"),
+                        None if previous_level is None else previous_level.members["x"],
+                        policy,
+                    ),
+                    "y": _plan_level_coordinate(
+                        "y",
+                        rows,
+                        carried.get("y"),
+                        None if previous_level is None else previous_level.members["y"],
+                        policy,
+                    ),
                     "spatial_ref": _plan_spatial_ref(wkt2, native=native),
                 },
             }
@@ -1420,7 +1616,7 @@ def _plan_aux_multiscale(
 
 
 def _plan_input_dataset(
-    group: AnyGroupSpecV2 | None,
+    group: AnyGroupSpec | None,
     path: str,
     policy: WritePolicy,
     coordinate_values: CoordinateValues | None,
@@ -1433,7 +1629,7 @@ def _plan_input_dataset(
 
 
 def _plan_input_pyramid(
-    group: AnyGroupSpecV2 | None,
+    group: AnyGroupSpec | None,
     path: str,
     policy: WritePolicy,
     product_proj: tuple[tuple[float, float], int, str] | None,
@@ -1446,7 +1642,7 @@ def _plan_input_pyramid(
 
 
 def _plan_band_masks(
-    group: GroupSpecV2[Mapping[str, object] | BaseModel, BandMaskMembers] | None,
+    group: GroupSpecV3[Mapping[str, object] | BaseModel, BandMaskMembers] | None,
     path: str,
     policy: WritePolicy,
     coordinate_values: CoordinateValues | None,
