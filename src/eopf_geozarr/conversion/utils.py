@@ -625,7 +625,7 @@ def stream_write_dataset(
     group: zarr.Group,
     encoding: dict[str, XarrayDataArrayEncoding],
     add_geo_metadata: bool = False,
-    chunk_and_shard_coords: bool = True,
+    rechunk_coordinates: bool = True,
     crs: CRS | None = None,
     registration: Literal["pixel", "node"] = "pixel",
 ) -> xr.Dataset:
@@ -637,9 +637,12 @@ def stream_write_dataset(
 
     Args:
         dataset: Dataset to write
-        dataset_path: Output path for dataset
+        path: Output path for dataset
+        group: Zarr Group in which `dataset` will be written
         encoding: Encoding dictionary for variables
-        enable_sharding: Enable Zarr v3 sharding
+        add_geo_metadata: Boolean if geozarr spec metadata should be added to the group
+        rechunk_coordinates: Boolean if the coordinates of this group should be chunked and subsequentially be sharded
+        crs: CRS info to be added
         registration: `spatial:registration` of the grid, used with
             `add_geo_metadata` (see `write_dataset_geo_metadata`)
 
@@ -668,7 +671,7 @@ def stream_write_dataset(
 
     # Rechunk dataset to align with encoding
     dataset = rechunk_dataset_for_encoding(
-        dataset, encoding, chunk_and_shard_coords=chunk_and_shard_coords
+        dataset, encoding, rechunk_coordinates=rechunk_coordinates
     )
 
     if add_geo_metadata:
@@ -732,7 +735,7 @@ def stream_write_dataset(
 def rechunk_dataset_for_encoding(
     dataset: xr.Dataset,
     encoding: dict[str, XarrayDataArrayEncoding],
-    chunk_and_shard_coords: bool = False,
+    rechunk_coordinates: bool = False,
 ) -> xr.Dataset:
     """
     Rechunk dataset variables to align with sharding dimensions when sharding is enabled.
@@ -740,11 +743,11 @@ def rechunk_dataset_for_encoding(
     When using Zarr v3 sharding, Dask chunks must align with shard dimensions to avoid
     checksum validation errors.
 
-    chunk_and_shard_coords: bool
+    rechunk_coordinates: bool
         allows (primarily) the sharding of coordinate arrays, usually not too relevant but
         takes effect for large 2dim coordinate arrays eg. lat/lon S3A OLCI LFR
     """
-    if chunk_and_shard_coords:
+    if rechunk_coordinates:
         # Create new dataset with rechunked variables, also sharding coordinates
         rechunked_vars = _rechunk_iterable(iterable=dataset.data_vars.items(), encoding=encoding)
         rechunked_cords = _rechunk_iterable(iterable=dataset.coords.items(), encoding=encoding)
@@ -947,7 +950,8 @@ def create_uniform_encoding(
         # coord_encoding: XarrayDataArrayEncoding = {}
 
         if chunk_and_shard_coords:
-            if coord_name in dataset.xindexes:  # skip indexed coords which are likely not chunked
+            # skip indexed coords which are likely not chunked and non-arrays without a shape (namely spatial_ref)
+            if coord_name in dataset.xindexes or not coord_data.shape:
                 # apply compressor anyway, to guarantee an encoding is set, to avoid conflicts in auto-assigning a mismatched encoding with zarr v2
                 coord_encoding: XarrayDataArrayEncoding = {"compressors": ()}
             else:
@@ -1131,14 +1135,6 @@ def extend_stac_discovery_metadata(
             "`product_type` is not determined, will fall back to base method of assigning asset_keys by <variable>_<group>."
         )
 
-    if product_type in {
-        SType.RBT,
-        SType.FRP,
-        SType.LST,
-    }:
-        log.warning("extending the stac_discovery metadata for S3 is not supported yet.")
-        return dt_attributes
-
     stac_attrs = dt_attributes.get("stac_discovery", {}).get("assets")
     # no `assets` at all (e.g. test trees) -> nothing to extend; an empty `{}` (e.g. SLC) still gets filled
     if stac_attrs is None:
@@ -1190,7 +1186,7 @@ def extend_stac_discovery_metadata(
                     asset_key = f"{var_name}_{resolution}"
 
                 # GRD specific catch
-                elif product_type == SType.GRD or product_type == SType.OCN:
+                elif product_type == SType.GRD:
                     asset_key = str(var_name)
 
                 # SLC specific parsing
@@ -1201,8 +1197,15 @@ def extend_stac_discovery_metadata(
                     burst_id = "_".join(href.split("/")[1].split("_")[-2:])
                     asset_key = f"{var_name}_{burst_id}"
 
-                # S3 OLCI multiscale levels are named by their level -> `oa01_radiance_r0`
-                elif product_type in {SType.LFR, SType.LRR, SType.EFR, SType.ERR}:
+                # S3 multiscale levels are named by their level -> `oa01_radiance_r0` or `lst_r0`
+                elif product_type in {
+                    SType.LFR,
+                    SType.LRR,
+                    SType.EFR,
+                    SType.ERR,
+                    SType.LST,
+                    SType.RBT,
+                }:
                     level = group_path.rsplit("/", 1)[-1]  # "r0", "r1", ...
                     asset_key = f"{var_name}_{level}"
 
@@ -1210,7 +1213,7 @@ def extend_stac_discovery_metadata(
                 else:
                     # not reached, but kept in place as sepcific tests catch that behaviour and a changing `SType` behaviour might make it relevant
                     raise ValueError(
-                        "until now only `L2A`, `L1C`, `GRD`, `OCN`, `SLC`, `EFR`, `ERR`, `LFR` and `LRR` are supported."
+                        "until now only `L2A`, `L1C`, `GRD`, `SLC`, `EFR`, `ERR`, `LFR`, `LRR`, `RBT` and `LST` are supported."
                     )
 
                 candidates[href] = asset_key
