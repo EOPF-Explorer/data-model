@@ -1111,7 +1111,9 @@ def _nodata(attrs: Mapping[str, object]) -> int | None:
     """
     The declared nodata integer of an integer input array: its CF
     `_FillValue`, else the EOPF `fill_value` attribute (the only one Zarr V3
-    CPM products declare). None when it declares neither as an integer.
+    CPM products declare). Each may be an integer, an integral float or an
+    integer string, as the converter's `int()` reads it. None when it
+    declares neither.
     """
     for key in ("_FillValue", "fill_value"):
         value = attrs.get(key)
@@ -1121,6 +1123,8 @@ def _nodata(attrs: Mapping[str, object]) -> int | None:
                 value = int(value)
             except ValueError:
                 continue
+        if isinstance(value, float) and value.is_integer():
+            value = int(value)
         if isinstance(value, int) and not isinstance(value, bool):
             return value
     return None
