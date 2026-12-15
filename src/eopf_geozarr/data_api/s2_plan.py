@@ -174,8 +174,14 @@ def load_sentinel2(source: zarr.Group | xr.DataTree) -> Sentinel2Root:
     closed TypedDicts, attributes by the attribute models). A DataTree is
     read through its GroupSpec-shaped view (`group_spec_from_datatree`), so a
     tree built in memory validates like the Zarr V3 store xarray would write
-    it. Raises `pydantic.ValidationError` when the source is not a Sentinel-2
-    product.
+    it. Raises `ValueError` (a `pydantic.ValidationError` for a Zarr V3
+    source) when the source is not a Sentinel-2 product.
+
+    The plan reads the model as the converter holds a product opened with CF
+    decoding (`mask_and_scale=True`, as the Sentinel-2 CLI opens it): a raw
+    tree's view is the same as a decoded one's, so a conversion of a raw tree
+    can differ from the plan in the attributes and fills of arrays that
+    declare a CF `_FillValue`.
     """
     if isinstance(source, xr.DataTree):
         # from_attributes: validate the plain spec's fields as the typed model's
@@ -1087,9 +1093,17 @@ def _float_fill(attrs: Mapping[str, object], dtype: np.dtype) -> tuple[str, Fill
     if isinstance(stored, str | int | float) and not isinstance(stored, bool):
         nodata = float(np.asarray(FillValueCoder.decode(stored, dtype), dtype=np.float64))
         return FillValueCoder.encode(nodata, dtype), _float_json(nodata)
-    value = attrs.get("fill_value")
-    if isinstance(value, int | float) and not isinstance(value, bool):
-        return FillValueCoder.encode(float(value), dtype), "NaN"
+    declared = attrs.get("fill_value")
+    if isinstance(declared, str):
+        # xarray coerces a numeric string to the array's floats
+        try:
+            declared = float(declared)
+        except ValueError:
+            declared = None
+    value = _number(declared)
+    if value is not None:
+        # xarray casts the declared nodata to the array's data type
+        return FillValueCoder.encode(float(dtype.type(value)), dtype), "NaN"
     return _NAN_FLOAT64_B64, "NaN"
 
 
@@ -1101,6 +1115,12 @@ def _nodata(attrs: Mapping[str, object]) -> int | None:
     """
     for key in ("_FillValue", "fill_value"):
         value = attrs.get(key)
+        if isinstance(value, str):
+            # xarray coerces a numeric string to the array's integers
+            try:
+                value = int(value)
+            except ValueError:
+                continue
         if isinstance(value, int) and not isinstance(value, bool):
             return value
     return None
@@ -1137,8 +1157,9 @@ def _plan_carried_array(
     - a CF-packed integer array is a packed data array (see `_packed_array`),
       its nodata integer declared as `_FillValue`;
     - any other data array keeps its data type, without a trivial scaling;
-      floats are NaN-filled, and integers declare their nodata integer (SCL
-      its NO_DATA class when it has none) as `_FillValue` and fill value.
+      floats declare their nodata as `_FillValue` (see `_float_fill`, NaN
+      when they declare none), and integers declare their nodata integer
+      (SCL its NO_DATA class when it has none) as `_FillValue` and fill value.
 
     Data arrays are chunked and compressed by `policy`.
     """

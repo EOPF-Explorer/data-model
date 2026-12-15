@@ -28,7 +28,7 @@ from pydantic_zarr.v3 import ArraySpec, GroupSpec
 from xarray.backends.zarr import FillValueCoder, encode_zarr_attr_value, encode_zarr_variable
 from xarray.coding.strings import check_vlen_dtype
 from xarray.conventions import encode_dataset_coordinates
-from zarr.core.dtype import VariableLengthBytes, VariableLengthUTF8, parse_data_type
+from zarr.core.dtype import VariableLengthUTF8, parse_data_type
 
 if TYPE_CHECKING:
     import xarray as xr
@@ -66,18 +66,16 @@ def encoded_variable(name: str, variable: xr.Variable) -> xr.Variable:
 
 def _zarr_data_type(
     dtype: np.dtype,
-) -> VariableLengthUTF8 | VariableLengthBytes | ZDType[TBaseDType, TBaseScalar]:
+) -> VariableLengthUTF8 | ZDType[TBaseDType, TBaseScalar]:
     """
     The Zarr V3 data type xarray's writer stores for an encoded variable's
-    numpy data type. An object array of variable-length strings (or bytes),
-    which xarray marks on the dtype, is stored as `string` (or
-    `variable_length_bytes`); numpy alone cannot tell zarr-python which.
+    numpy data type. An object array of variable-length strings, which xarray
+    marks on the dtype, is stored as `string`; numpy alone cannot tell
+    zarr-python that. (xarray's encoder has already turned object bytes into
+    fixed-size bytes.)
     """
-    vlen = check_vlen_dtype(dtype)
-    if vlen is str:
+    if check_vlen_dtype(dtype) is str:
         return VariableLengthUTF8()
-    if vlen is bytes:
-        return VariableLengthBytes()
     return parse_data_type(dtype, zarr_format=3)
 
 

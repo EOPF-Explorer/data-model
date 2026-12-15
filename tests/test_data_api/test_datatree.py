@@ -20,6 +20,9 @@ _VARIABLES: dict[str, xr.Variable] = {
     "float_declared": xr.Variable(
         ("y",), np.arange(3, dtype="float32"), encoding={"_FillValue": np.float32(101)}
     ),
+    "float_declared_raw": xr.Variable(
+        ("y",), np.arange(3, dtype="float32"), attrs={"_FillValue": np.float32(101)}
+    ),
     "integer": xr.Variable(("y",), np.arange(3, dtype="uint8")),
     "integer_declared": xr.Variable(
         ("y",), np.arange(3, dtype="uint8"), encoding={"_FillValue": 255}
@@ -47,8 +50,9 @@ def test_view_describes_what_xarray_writes(name: str, tmp_path: pathlib.Path) ->
     The view of an in-memory variable holds the data type, fill value,
     dimension names, shape and attributes of the document xarray's Zarr V3
     writer stores for it, except that a `_FillValue` attribute appears only
-    where the variable declares one: the writer gives every float that
-    declares none a NaN `_FillValue`.
+    where the variable declares one (in its encoding, or, read raw, in its
+    attributes): the writer gives every float that declares none a NaN
+    `_FillValue`.
     """
     variable = _VARIABLES[name]
     tree = xr.DataTree(xr.Dataset({name: variable}))
@@ -57,7 +61,8 @@ def test_view_describes_what_xarray_writes(name: str, tmp_path: pathlib.Path) ->
 
     viewed = group_spec_from_datatree(tree).members[name].model_dump(mode="json")
     expected_attributes = dict(written["attributes"])
-    if "_FillValue" not in variable.encoding and variable.dtype.kind == "f":
+    declared = "_FillValue" in variable.encoding or "_FillValue" in variable.attrs
+    if not declared and variable.dtype.kind == "f":
         expected_attributes.pop("_FillValue")
     assert viewed["attributes"] == expected_attributes
     for field in ("data_type", "fill_value", "dimension_names", "shape"):
