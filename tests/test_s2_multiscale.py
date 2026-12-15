@@ -30,6 +30,7 @@ from eopf_geozarr.conversion.utils import (
 from eopf_geozarr.s2_optimization.s2_converter import convert_s2_optimized
 from eopf_geozarr.s2_optimization.s2_multiscale import (
     _AUX_MULTISCALES,
+    SCL_ATTRS,
     MultiscaleSpec,
     S2Type,
     _coarsen_variable,
@@ -802,6 +803,45 @@ def test_create_multiscale_reuses_native_aux_levels(tmp_path: pathlib.Path) -> N
         )
         expected = dt_input[group_path].to_dataset()[var_name].values
         np.testing.assert_array_equal(ds[var_name].values, expected)
+
+
+@pytest.mark.parametrize(
+    "source_attrs",
+    [
+        pytest.param({}, id="source-without-flags"),
+        pytest.param(
+            {"flag_values": [0, 1], "flag_meanings": ["FROM_CPM_0", "FROM_CPM_1"]},
+            id="source-with-flags",
+        ),
+    ],
+)
+def test_create_multiscale_keeps_source_scl_flag_attributes(
+    source_attrs: dict[str, Any], tmp_path: pathlib.Path
+) -> None:
+    """The SCL flag attributes of the source win over `SCL_ATTRS`, on disk and at every level."""
+    dt_input = _make_minimal_s2_datatree(raw=False)
+    dt_input.name = "S2A_MSIL2A_20250811T112131"
+    base_path = "conditions/mask/l2a_classification"
+    coords = {"x": np.arange(60.0), "y": np.arange(60.0)}
+    scl = xr.DataArray(
+        np.ones((60, 60), dtype="uint8"), dims=["y", "x"], coords=coords, attrs=dict(source_attrs)
+    )
+    dt_input[f"{base_path}/r20m"] = xr.DataTree(xr.Dataset({"scl": scl}))
+    output_group = zarr.create_group(str(tmp_path / "output.zarr"))
+
+    with capture_logs():
+        create_multiscale_from_datatree(
+            dt_input,
+            output_group=output_group,
+            enable_sharding=False,
+            spatial_chunk=_BEHAVIOR_SPATIAL_CHUNK,
+            crs=CRS.from_epsg(32632),
+        )
+
+    expected = source_attrs or SCL_ATTRS
+    for level in ("r20m", "r60m", "r120m", "r360m", "r720m"):
+        stored = output_group[f"{base_path}/{level}/scl"].attrs
+        assert {key: stored[key] for key in SCL_ATTRS} == expected, level
 
 
 def _convention_names(attrs: Mapping[str, Any]) -> set[str]:
