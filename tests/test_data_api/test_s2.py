@@ -12,71 +12,67 @@ from the markdown files in docs/models/sentinel2.md
 
 from eopf_geozarr.data_api.s2 import Sentinel2Root
 
-# basic validation for zarr v2 version -> generally can all be removed as zarrv3 will be supoprted
+# `Sentinel2Root` validates the Zarr V3 shape of an EOPF Sentinel-2 product
+# (CPM 3). Round-trip fidelity (does validate -> dump -> validate -> dump lose
+# or corrupt anything) is a property of the model's field definitions, not of
+# any particular real product, so a small hand-built structure that satisfies
+# the schema is enough to exercise it: one group is left empty
+# (measurements/quality structure) and one carries a single band array
+# (reflectance/r10m/b02) so both the group- and array-level fields get
+# exercised.
 
-# `Sentinel2Root` validates only the Zarr V2 shape of an EOPF Sentinel-2
-# product; there is no V3 counterpart yet. Round-trip fidelity (does
-# validate -> dump -> validate -> dump lose or corrupt anything) is a
-# property of the model's field definitions, not of any particular real
-# product, so a small hand-built structure that satisfies the schema is
-# enough to exercise it: one group is left empty (measurements/quality
-# structure) and one carries a single band array (reflectance/r10m/b02) so
-# both the group- and array-level fields get exercised.
+
+def _group(members: dict[str, object] | None = None) -> dict[str, object]:
+    return {"zarr_format": 3, "node_type": "group", "attributes": {}, "members": members or {}}
+
+
 MINIMAL_SENTINEL2_GROUP: dict[str, object] = {
-    "zarr_format": 2,
-    "attributes": {"other_metadata": {}, "stac_discovery": {}},
-    "members": {
-        "measurements": {
-            "zarr_format": 2,
-            "attributes": {},
-            "members": {
-                "reflectance": {
-                    "zarr_format": 2,
-                    "attributes": {},
-                    "members": {
-                        "r10m": {
-                            "zarr_format": 2,
-                            "attributes": {},
-                            "members": {
-                                "b02": {
-                                    "zarr_format": 2,
-                                    "attributes": {
-                                        "_ARRAY_DIMENSIONS": ["y", "x"],
-                                        "scale_factor": 0.0001,
-                                        "add_offset": 0.0,
-                                    },
-                                    "shape": [2, 2],
-                                    "chunks": [2, 2],
-                                    "dtype": "<u2",
-                                    "fill_value": 0,
-                                    "order": "C",
-                                    "filters": None,
-                                    "dimension_separator": "/",
-                                    "compressor": {
-                                        "id": "blosc",
-                                        "cname": "zstd",
-                                        "clevel": 3,
-                                        "shuffle": 2,
-                                        "blocksize": 0,
-                                    },
+    **_group(
+        {
+            "measurements": _group(
+                {
+                    "reflectance": _group(
+                        {
+                            "r10m": _group(
+                                {
+                                    "b02": {
+                                        "zarr_format": 3,
+                                        "node_type": "array",
+                                        "attributes": {"scale_factor": 0.0001, "add_offset": 0.0},
+                                        "shape": [2, 2],
+                                        "data_type": "uint16",
+                                        "chunk_grid": {
+                                            "name": "regular",
+                                            "configuration": {"chunk_shape": [2, 2]},
+                                        },
+                                        "chunk_key_encoding": {
+                                            "name": "default",
+                                            "configuration": {"separator": "/"},
+                                        },
+                                        "fill_value": 0,
+                                        "codecs": [
+                                            {
+                                                "name": "bytes",
+                                                "configuration": {"endian": "little"},
+                                            },
+                                            {
+                                                "name": "zstd",
+                                                "configuration": {"level": 3, "checksum": False},
+                                            },
+                                        ],
+                                        "dimension_names": ["y", "x"],
+                                    }
                                 }
-                            },
+                            )
                         }
-                    },
+                    )
                 }
-            },
-        },
-        "quality": {"zarr_format": 2, "attributes": {}, "members": {}},
-        "conditions": {
-            "zarr_format": 2,
-            "attributes": {},
-            "members": {
-                "geometry": {"zarr_format": 2, "attributes": {}, "members": {}},
-                "mask": {"zarr_format": 2, "attributes": {}, "members": {}},
-                "meteorology": {"zarr_format": 2, "attributes": {}, "members": {}},
-            },
-        },
-    },
+            ),
+            "quality": _group(),
+            "conditions": _group({"geometry": _group(), "mask": _group(), "meteorology": _group()}),
+        }
+    ),
+    "attributes": {"other_metadata": {}, "stac_discovery": {}},
 }
 
 

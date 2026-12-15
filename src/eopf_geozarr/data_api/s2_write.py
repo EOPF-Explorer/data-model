@@ -5,10 +5,10 @@ Realize the Sentinel-2 GeoZarr plan: the data plane.
 describes, without xarray's DataTree writer. The planned metadata documents
 are written first, with `eopf_geozarr.zarr_io.write_hierarchy`, so every
 stored document is exactly the plan; the chunk data is then filled in with zarr-python alone.
-The input is read through a small `SourceReader` protocol — a Zarr V2 store
+The input is read through a small `SourceReader` protocol — a Zarr V3 store
 directly, or an xarray DataTree whose variables are read as xarray's zarr
 writer would store them (CF-encoded), so a tree built in memory or backed by
-a Zarr V3 store feeds the writer without a scratch copy.
+a store in either Zarr format feeds the writer without a scratch copy.
 Native arrays are copied from the input, and the derived arrays are
 block-resampled with the converter's arithmetic: injected bands come from the
 finest input level that holds them, generated pyramid levels are chained from
@@ -32,10 +32,10 @@ import numpy as np
 import xarray as xr
 import zarr
 from pydantic_zarr.v3 import GroupSpec, is_array_spec, is_group_spec
+from xarray.backends.zarr import FillValueCoder
 from zarr.errors import ContainsArrayAndGroupError, ContainsArrayError, ContainsGroupError
 from zarr.storage import FsspecStore, LocalStore
 
-from eopf_geozarr.conversion.encoding_utils import find_fill_value
 from eopf_geozarr.data_api.datatree import encoded_variable
 from eopf_geozarr.data_api.s2_plan import (
     DEFAULT_WRITE_POLICY,
@@ -65,13 +65,16 @@ class SourceReader(Protocol):
         """The stored values of the array at `path`, or None if there is none."""
         ...
 
-    def nodata(self, path: str) -> int | None:
+    def nodata(self, path: str) -> float | None:
         """
-        The integer nodata value the input declares for the array at `path`, in
-        stored units, or None when it declares none: the CF `_FillValue` (a Zarr
-        V2 array's `fill_value`, or the attribute) or the EOPF `fill_value`
-        attribute. A resampling mean skips this value and no other: an array
-        that declares no nodata is averaged whole, zeros included.
+        The nodata value the input declares for the array at `path`, in stored
+        units, or None when it declares none. For an integer array it is the CF
+        `_FillValue` (the attribute, or xarray's encoding) or else the EOPF
+        `fill_value` attribute, the first that reads as an integer. For a float
+        array it is the CF `_FillValue` alone, when it is not NaN: the converter
+        skips only what xarray decodes to NaN, so an EOPF `fill_value` counts as
+        data. A resampling mean skips this value (and NaN) and no other: an
+        integer array that declares no nodata is averaged whole, zeros included.
         """
         ...
 
@@ -84,20 +87,52 @@ class SourceReader(Protocol):
         ...
 
 
-def _integer_nodata(candidates: tuple[object, ...]) -> int | None:
-    """The first declared candidate, when it is a whole number (else None)."""
-    declared = next((value for value in candidates if value is not None), None)
+def _float_nodata(declared: object, dtype: np.dtype) -> float | None:
+    """A float array's CF `_FillValue` (base64 in a Zarr V3 attribute), unless NaN."""
+    if isinstance(declared, str):
+        declared = FillValueCoder.decode(declared, dtype)
     if isinstance(declared, (bool, np.bool_)) or not isinstance(
         declared, (int, float, np.integer, np.floating)
     ):
         return None
-    return int(declared) if float(declared).is_integer() else None
+    value = float(dtype.type(declared))
+    return None if np.isnan(value) else value
+
+
+def _integer_nodata(candidates: tuple[object, ...]) -> int | None:
+    """
+    The first candidate that reads as an integer: an integer, an integral float
+    or an integer string. A candidate that does not is skipped. This is the
+    order and the reading of the plan's `_nodata`.
+    """
+    for value in candidates:
+        if isinstance(value, (bool, np.bool_)):
+            continue
+        if isinstance(value, str):
+            try:
+                return int(value)
+            except ValueError:
+                continue
+        if isinstance(value, (int, np.integer)):
+            return int(value)
+        if isinstance(value, (float, np.floating)) and float(value).is_integer():
+            return int(value)
+    return None
 
 
 class ZarrSourceReader:
-    """`SourceReader` over the Zarr V2 store a product was read from."""
+    """
+    `SourceReader` over the Zarr V3 store a product was read from. A Zarr V2
+    group is refused: open it as an xarray DataTree instead.
+    """
 
     def __init__(self, group: zarr.Group) -> None:
+        if group.metadata.zarr_format != 3:
+            msg = (
+                "A Zarr V2 input store is not read directly; open it as an xarray "
+                "DataTree and pass the tree instead"
+            )
+            raise ValueError(msg)
         self._group = group
 
     def _member(self, path: str) -> zarr.Group | zarr.Array | None:
@@ -110,15 +145,17 @@ class ZarrSourceReader:
         member = self._member(path)
         return np.asarray(member[...]) if isinstance(member, zarr.Array) else None
 
-    def nodata(self, path: str) -> int | None:
+    def nodata(self, path: str) -> float | None:
         member = self._member(path)
         if not isinstance(member, zarr.Array):
             return None
-        # a Zarr V2 array's `fill_value` is what xarray reads as `_FillValue`
+        # xarray reads a Zarr V3 array's CF `_FillValue` from its attributes, not
+        # from the array's `fill_value`
         attrs = member.attrs
-        return _integer_nodata(
-            (member.metadata.fill_value, attrs.get("_FillValue"), attrs.get("fill_value"))
-        )
+        dtype = np.dtype(member.dtype)
+        if dtype.kind == "f":
+            return _float_nodata(attrs.get("_FillValue"), dtype)
+        return _integer_nodata((attrs.get("_FillValue"), attrs.get("fill_value")))
 
     def is_group(self, path: str) -> bool:
         return isinstance(self._member(path), zarr.Group)
@@ -160,12 +197,25 @@ class DataTreeSourceReader:
         found = self._variable(path)
         return None if found is None else np.asarray(encoded_variable(*found).values)
 
-    def nodata(self, path: str) -> int | None:
+    def nodata(self, path: str) -> float | None:
         found = self._variable(path)
         if found is None:
             return None
-        # `find_fill_value` takes anything with `.encoding` and `.attrs`
-        return _integer_nodata((find_fill_value(found[1]),))  # type: ignore[arg-type]
+        variable = found[1]
+        # the stored data type: a decoded variable keeps it in its encoding
+        dtype = np.dtype(variable.encoding.get("dtype", variable.dtype))
+        if dtype.kind == "f":
+            # the CF `_FillValue`: in the encoding of a decoded tree, in the
+            # attributes of a raw one
+            declared = variable.encoding.get("_FillValue", variable.attrs.get("_FillValue"))
+            return _float_nodata(declared, dtype)
+        return _integer_nodata(
+            (
+                variable.encoding.get("_FillValue"),
+                variable.attrs.get("_FillValue"),
+                variable.attrs.get("fill_value"),
+            )
+        )
 
     def is_group(self, path: str) -> bool:
         return self._node(path) is not None
@@ -188,9 +238,9 @@ def write_geozarr(
 ) -> Sentinel2GeoZarr:
     """
     Write the GeoZarr hierarchy planned from `root` under `policy` to
-    `store`, copying and resampling chunk data from `source` — the Zarr V2
+    `store`, copying and resampling chunk data from `source` — the Zarr V3
     input store or the xarray DataTree `root` was read from. Returns the plan
-    that was written.
+    that was written. Raises ValueError for a Zarr V2 input store.
     """
     reader: SourceReader = (
         DataTreeSourceReader(source)
@@ -299,7 +349,7 @@ def _fill_pyramid(
     }
     previous_data: dict[str, np.ndarray] = {}
     # the nodata each variable's input declares, carried down the chain
-    nodata: dict[str, int | None] = {}
+    nodata: dict[str, float | None] = {}
     previous_coords: dict[str, np.ndarray] = {}
     previous_meters: int | None = None
     for level_name in sorted(levels, key=_level_meters):
@@ -370,7 +420,7 @@ def _decode(values: np.ndarray, offset: float, scale: float, nodata: int) -> np.
 
 
 def _level_variable(
-    nodata: dict[str, int | None],
+    nodata: dict[str, float | None],
     source: SourceReader,
     var: str,
     base_path: str,
@@ -432,13 +482,14 @@ def _level_coordinate(
     return previous[: size * factor].reshape(size, factor).mean(axis=1)
 
 
-def _coarsen(values: np.ndarray, factor: int, var: str, fill: int | None) -> np.ndarray:
+def _coarsen(values: np.ndarray, factor: int, var: str, fill: float | None) -> np.ndarray:
     """
     Downsample one variable by `factor`, with the converter's arithmetic:
     classification masks take the window-centre pixel; everything else takes
-    the block mean — NaN-skipping for floats, nodata-masked and rounded for
-    integers (an all-nodata window keeps the fill value). `fill` is the
-    nodata the input declares; with None, integers are averaged whole.
+    the block mean — nodata-masked, and rounded for integers (an all-nodata
+    window keeps the fill value, or NaN for a float array without one). `fill`
+    is the nodata the input declares; floats also skip NaN, and with None,
+    integers are averaged whole.
     """
     kind = determine_variable_type(var)
     rows = values.shape[0] // factor * factor
@@ -459,15 +510,21 @@ def _coarsen(values: np.ndarray, factor: int, var: str, fill: int | None) -> np.
     return out
 
 
-def _window_mean(windows: np.ndarray, fill: int | None) -> np.ndarray:
+def _window_mean(windows: np.ndarray, fill: float | None) -> np.ndarray:
     """The converter's block-mean reduction over one (i, factor, j, factor) view."""
     if np.issubdtype(windows.dtype, np.floating):
-        # float values: nodata is NaN, the NaN-skipping mean excludes it, and
-        # an all-NaN window stays NaN (as xarray's skipna mean leaves it)
-        total = np.nansum(windows.astype("float64"), axis=(1, 3))
-        count = np.sum(~np.isnan(windows), axis=(1, 3))
+        # float values, CF-encoded: nodata is NaN or the declared CF fill (which
+        # the encoding put in place of NaN). The mean skips both, as xarray's
+        # skipna mean skips the decoded NaN, and an all-nodata window keeps the
+        # fill (NaN when none is declared), which encodes the converter's NaN.
+        valid = ~np.isnan(windows)
+        if fill is not None:
+            valid &= windows != fill
+        total = np.where(valid, windows.astype("float64"), 0.0).sum(axis=(1, 3))
+        count = valid.sum(axis=(1, 3))
         mean = total / np.maximum(count, 1)
-        return np.where(count > 0, mean, np.nan).astype(windows.dtype)
+        empty = np.nan if fill is None else fill
+        return np.where(count > 0, mean, empty).astype(windows.dtype)
     as_float = windows.astype("float64")
     if fill is None:
         return np.round(as_float.mean(axis=(1, 3))).astype(windows.dtype)

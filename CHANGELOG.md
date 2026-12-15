@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
-* The S2, S1 RTC and OLCI converters and the shared write path no longer write
+* The S2, S1 RTC and Sentinel-3 (OLCI, SLSTR) converters and the shared write path no longer write
   the CF grid mapping of GeoZarr V0: no `spatial_ref` arrays (with `crs_wkt` /
   `spatial_ref` attributes) and no `grid_mapping` attributes. Their only
   georeferencing is the `proj` and `spatial` conventions; an input's grid
@@ -20,6 +20,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * This breaks CRS resolution in rioxarray as released (0.23 and 0.24): it
   recognizes the proj convention only under the name `"proj:"`, while the proj
   v0.1 spec names it `"proj"`, so `ds.rio.crs` is `None` for this output.
+
+## 0.14.0 (2026-12-15)
+
+## What's Changed
+* fix(s1)!: complete the stac_discovery assets for Sentinel-1 SLC and GRD by @shollendEODC in https://github.com/EOPF-Explorer/data-model/pull/367
+* feat(s3): Sentinel-3 OLCI conversion on the instrument grid by @shollendEODC in https://github.com/EOPF-Explorer/data-model/pull/374
+* deps(deps): bump filelock from 4.2.1 to 4.3.0 by @dependabot[bot] in https://github.com/EOPF-Explorer/data-model/pull/390
+* fix(deps)!: support pydantic-zarr 0.12 and remove the pyz wrapper by @d-v-b in https://github.com/EOPF-Explorer/data-model/pull/362
+* fix: center overview x/y coordinates on pixels by @chenyangsu in https://github.com/EOPF-Explorer/data-model/pull/382
+* fix: refactor for `chunk_and_shard_coords` in utils and triggering for all optimized product pipelines by @shollendEODC in https://github.com/EOPF-Explorer/data-model/pull/388
+* ci(dependabot): stop proposing pydantic-zarr minor updates by @d-v-b in https://github.com/EOPF-Explorer/data-model/pull/394
+* feat(s3)!: Sentinel-3 SLSTR (RBT, LST) conversion and one Sentinel-3 pipeline by @shollendEODC in https://github.com/EOPF-Explorer/data-model/pull/385
+* fix(s2): keep the SCL flag attributes of the source product by @shollendEODC in https://github.com/EOPF-Explorer/data-model/pull/389
+* ci(deps): bump the actions group across 1 directory with 2 updates by @dependabot[bot] in https://github.com/EOPF-Explorer/data-model/pull/391
+
+## New Contributors
+* @chenyangsu made their first contribution in https://github.com/EOPF-Explorer/data-model/pull/382
+
+**Full Changelog**: https://github.com/EOPF-Explorer/data-model/compare/v0.13.2...v0.14.0
 
 ## 0.13.2 (2026-11-30)
 

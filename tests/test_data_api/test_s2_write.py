@@ -21,6 +21,7 @@ import pytest
 import xarray as xr
 import zarr
 from pydantic_zarr.v3 import GroupSpec as GroupSpecV3
+from zarr.core.metadata import ArrayV3Metadata
 from zarr.storage import MemoryStore
 
 from eopf_geozarr.data_api.s2_plan import WritePolicy, load_sentinel2
@@ -33,15 +34,25 @@ from eopf_geozarr.data_api.s2_write import (
 )
 from eopf_geozarr.zarr_io import read_documents
 
-from ..conftest import create_zarrv2_group_from_json, get_stem, s2_example_json_paths
+from ..conftest import (
+    create_zarrv2_group_from_json,
+    create_zarrv3_group_from_json,
+    get_stem,
+    s2_example_json_paths,
+    v3_s2_example_json_paths,
+)
 
 if TYPE_CHECKING:
     import pathlib
+    from collections.abc import Callable
 
     from pydantic_zarr.v3 import AnyGroupSpec
 
-# Fallback footprint for coordinate arrays in groups that carry no proj
-# attributes (geometry, meteorology), where the writer only copies the values.
+#: The four CPM 3 products, in a stable order.
+_SOURCE_PATHS = sorted(v3_s2_example_json_paths)
+
+# The footprint the seeded coordinates span. The CPM 3 fixtures hold no
+# coordinate values and no per-array georeferencing, so the seed makes them up.
 _TILE_X_MIN = 300000.0
 _TILE_Y_MAX = 5000040.0
 _TILE_EXTENT = 109800.0
@@ -61,7 +72,7 @@ _PATTERNED_PATHS = (
 )
 
 #: The L2A product used for the value-semantics checks.
-_L2A_PATH = next(path for path in s2_example_json_paths if "MSIL2A" in path.stem)
+_L2A_PATH = next(path for path in _SOURCE_PATHS if "MSIL2A" in path.stem)
 
 
 def _walk_groups(group: zarr.Group, prefix: str = "") -> list[tuple[str, zarr.Group]]:
@@ -71,60 +82,55 @@ def _walk_groups(group: zarr.Group, prefix: str = "") -> list[tuple[str, zarr.Gr
     return found
 
 
-def _group_transform(group: zarr.Group) -> tuple[float, ...] | None:
-    """The proj:transform any of the group's arrays carries, if any."""
-    for _, array in group.arrays():
-        transform = array.attrs.get("proj:transform")
-        if not isinstance(transform, (list, tuple)) or len(transform) < 6:
-            continue
-        values = [value for value in transform[:6] if isinstance(value, (int, float))]
-        if len(values) == 6:
-            return tuple(float(value) for value in values)
-    return None
-
-
 def _pattern(shape: tuple[int, ...], dtype: np.dtype) -> np.ndarray:
-    """Deterministic 2-D test values, with occasional zeros (the nodata fill)."""
-    modulus = min(999, int(np.iinfo(dtype).max))
+    """
+    Deterministic 2-D test values, with occasional nodata: zeros for integers
+    (the fill the bands declare), NaN for floats.
+    """
+    modulus = 999 if np.issubdtype(dtype, np.floating) else min(999, int(np.iinfo(dtype).max))
     rows = np.arange(shape[0], dtype="uint16")[:, None]
     cols = np.arange(shape[1], dtype="uint16")[None, :]
-    return ((rows * np.uint16(7) + cols) % np.uint16(modulus)).astype(dtype)
+    values = (rows * np.uint16(7) + cols) % np.uint16(modulus)
+    if np.issubdtype(dtype, np.floating):
+        return np.where(values == 0, np.nan, values / 10).astype(dtype)
+    return values.astype(dtype)
 
 
 def _seed_input_store(group: zarr.Group) -> None:
     """Give the metadata-only fixture store coordinates and array values.
 
-    Coordinates are the pixel centres of each group's own `proj:transform`.
-    They are recreated as float64 so that the centres made up for groups
-    without a transform are stored exactly; the int64 coordinates the
-    fixtures declare are covered by the plan's converter comparison.
-    Latitude/longitude form a regular geographic grid, and selected arrays
-    get deterministic values.
+    Coordinates are the pixel centres of the tile footprint above, at each
+    grid's own resolution. They are recreated as float64 so that the centres
+    are stored exactly; the float32 coordinates the fixtures declare are
+    covered by the plan's converter comparison. Latitude/longitude, which
+    only the Zarr V2 fixtures hold, form a regular geographic grid, and
+    selected arrays get deterministic values.
     """
     patterned = set(_PATTERNED_PATHS)
     for group_path, subgroup in _walk_groups(group):
-        transform = _group_transform(subgroup)
         for name, array in subgroup.arrays():
             path = f"{group_path}{name}"
             if name in ("x", "y") and array.ndim == 1:
                 centers = np.arange(array.shape[0]) + 0.5
-                if transform is not None:
-                    res_x, _, x0, _, res_y, y0 = transform
-                    values = x0 + centers * res_x if name == "x" else y0 + centers * res_y
-                else:
-                    res = _TILE_EXTENT / array.shape[0]
-                    values = (
-                        _TILE_X_MIN + centers * res if name == "x" else _TILE_Y_MAX - centers * res
-                    )
+                res = _TILE_EXTENT / array.shape[0]
+                values = _TILE_X_MIN + centers * res if name == "x" else _TILE_Y_MAX - centers * res
+                attributes = dict(array.attrs)
+                dimension_names = None
+                if isinstance(array.metadata, ArrayV3Metadata):
+                    # the CF fill and the EOPF dtype describe the float64 replacement
+                    attributes["_FillValue"] = "AAAAAAAA+H8="
+                    attributes["dtype"] = "<f8"
+                    dimension_names = array.metadata.dimension_names
                 replacement = zarr.create_array(
                     group.store,
                     name=path,
                     shape=array.shape,
                     dtype="float64",
                     chunks=array.chunks,
-                    zarr_format=2,
+                    zarr_format=group.metadata.zarr_format,
                     fill_value=float("nan"),
-                    attributes=dict(array.attrs),
+                    dimension_names=dimension_names,
+                    attributes=attributes,
                     overwrite=True,
                 )
                 replacement[:] = values
@@ -134,18 +140,26 @@ def _seed_input_store(group: zarr.Group) -> None:
                 # derives the groups' georeferencing
                 start, stop = (48.0, 46.0) if name == "latitude" else (8.0, 10.0)
                 array[...] = np.linspace(start, stop, array.shape[0]).astype(array.dtype)
-            elif array.ndim == 2 and np.issubdtype(array.dtype, np.integer):
+            elif array.ndim == 2 and np.issubdtype(array.dtype, np.number):
                 if array.size <= _PATTERN_MAX_ELEMENTS or path in patterned:
                     array[...] = _pattern(array.shape, array.dtype)
 
 
 def _written_store(
-    source_path: pathlib.Path, tmp_path: pathlib.Path, policy: WritePolicy | None = None
+    source_path: pathlib.Path,
+    tmp_path: pathlib.Path,
+    policy: WritePolicy | None = None,
+    seeded: Callable[[zarr.Group], None] | None = None,
 ) -> tuple[AnyGroupSpec, zarr.Group, zarr.Group]:
-    """Seed the fixture store, write it with `write_geozarr`, open both."""
-    input_path = create_zarrv2_group_from_json(source_path, tmp_path)
-    _seed_input_store(zarr.open_group(input_path, mode="r+", zarr_format=2))
-    source = zarr.open_group(input_path, mode="r", zarr_format=2)
+    """
+    Seed the fixture store (then change it with `seeded`, if given), write it
+    with `write_geozarr`, and open both.
+    """
+    input_path = create_zarrv3_group_from_json(source_path, tmp_path)
+    _seed_input_store(zarr.open_group(input_path, mode="r+", zarr_format=3))
+    if seeded is not None:
+        seeded(zarr.open_group(input_path, mode="r+", zarr_format=3))
+    source = zarr.open_group(input_path, mode="r", zarr_format=3)
     output_path = tmp_path / "planned.zarr"
     plan = write_geozarr(load_sentinel2(source), source, str(output_path), policy or WritePolicy())
     return plan, source, zarr.open_group(output_path, mode="r", use_consolidated=False)
@@ -163,15 +177,18 @@ def _reference_block_mean(values: np.ndarray, factor: int, fill: int) -> np.ndar
     return np.where(np.isnan(mean), fill, np.round(mean)).astype(values.dtype)
 
 
-def _reference_plain_mean(values: np.ndarray, factor: int) -> np.ndarray:
-    """The block mean of every value, rounded: no value is nodata."""
+def _reference_nan_mean(values: np.ndarray, factor: int) -> np.ndarray:
+    """The converter's float block mean, formulated independently: NaN is skipped,
+    and a window of nothing but NaN stays NaN."""
     rows = values.shape[0] // factor * factor
     cols = values.shape[1] // factor * factor
     windows = values[:rows, :cols].reshape(rows // factor, factor, cols // factor, factor)
-    return np.round(windows.astype("float64").mean(axis=(1, 3))).astype(values.dtype)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        return np.nanmean(windows.astype("float64"), axis=(1, 3)).astype(values.dtype)
 
 
-@pytest.mark.parametrize("source_path", s2_example_json_paths, ids=get_stem)
+@pytest.mark.parametrize("source_path", _SOURCE_PATHS, ids=get_stem)
 def test_write_geozarr_realizes_the_plan(source_path: pathlib.Path, tmp_path: pathlib.Path) -> None:
     """
     The written store holds exactly the planned hierarchy: reading it back
@@ -180,13 +197,6 @@ def test_write_geozarr_realizes_the_plan(source_path: pathlib.Path, tmp_path: pa
     plan, _, output = _written_store(source_path, tmp_path)
     observed = GroupSpecV3.from_stored_metadata_json(read_documents(output)).model_dump(mode="json")
     assert observed == plan.model_dump(mode="json")
-    # the meteorology groups are georeferenced from the coordinate values the
-    # writer read from the source (#353): the seeded 9-point regular grid
-    meteorology = observed["members"]["conditions"]["members"]["meteorology"]["members"]
-    for group in ("cams", "ecmwf"):
-        attributes = meteorology[group]["attributes"]
-        assert attributes["proj:code"] == "EPSG:4326"
-        assert attributes["spatial:transform"] == [0.25, 0.0, 8.0, 0.0, -0.25, 48.0]
     # the geometry grid is georeferenced at its nodes from the x/y values the writer
     # read from the source (EOPF-Explorer/data-model#346): the seeded pixel centres
     geometry = observed["members"]["conditions"]["members"]["geometry"]["attributes"]
@@ -202,11 +212,11 @@ def test_write_geozarr_data_semantics(tmp_path: pathlib.Path) -> None:
     The written chunk data follows the writer's semantics, checked on seeded
     values: native arrays are copied, injected bands are the masked block
     mean of the finest input level holding them, generated levels chain from
-    the previous level (mean for bands and probabilities, window-centre pixel
-    for the classification), coordinates take window means, and no
-    grid-mapping array is written. The mean skips only the nodata the input declares: the
-    bands declare 0, the probabilities and atmosphere arrays declare none, so
-    their zeros (a valid probability) count.
+    the previous level (mean for bands, probabilities and the atmosphere,
+    window-centre pixel for the classification), coordinates take window
+    means, and no grid-mapping array is written. The mean skips the nodata
+    the input declares: 0 for the integer bands and atmosphere arrays, NaN
+    for the float32 probabilities of CPM 3.
     """
     _, source, output = _written_store(_L2A_PATH, tmp_path)
 
@@ -228,17 +238,22 @@ def test_write_geozarr_data_semantics(tmp_path: pathlib.Path) -> None:
     generated = read(output, "measurements/reflectance/r120m/b01")
     np.testing.assert_array_equal(generated, _reference_block_mean(native, 2, 0))
 
-    # a generated level of an array that declares no nodata is the plain block
-    # mean of the previous level, zeros included
-    for path, name, finer, coarser, factor in (
-        ("quality/probability", "cld", "r20m", "r60m", 3),
-        ("quality/atmosphere", "aot", "r60m", "r120m", 2),
-    ):
-        previous = read(output, f"{path}/{finer}/{name}")
-        assert (previous == 0).any(), "fixture precondition: the seeded values hold zeros"
-        plain = _reference_plain_mean(previous, factor)
-        assert not np.array_equal(plain, _reference_block_mean(previous, factor, 0))
-        np.testing.assert_array_equal(read(output, f"{path}/{coarser}/{name}"), plain)
+    # a generated probability level is the NaN-skipping block mean of the previous
+    # level (the reader tests cover the EOPF `fill_value` 101 counting as data)
+    previous = read(output, "quality/probability/r20m/cld")
+    assert previous.dtype == np.float32
+    assert np.isnan(previous).any(), "fixture precondition: the seeded values hold NaN"
+    np.testing.assert_array_equal(
+        read(output, "quality/probability/r60m/cld"), _reference_nan_mean(previous, 3)
+    )
+
+    # a generated atmosphere level is the masked block mean of the previous level:
+    # the atmosphere arrays declare the EOPF `fill_value` 0
+    previous = read(output, "quality/atmosphere/r60m/aot")
+    assert (previous == 0).any(), "fixture precondition: the seeded values hold zeros"
+    np.testing.assert_array_equal(
+        read(output, "quality/atmosphere/r120m/aot"), _reference_block_mean(previous, 2, 0)
+    )
 
     # a generated classification level takes each window's centre pixel
     scl_native = read(output, "conditions/mask/l2a_classification/r60m/scl")
@@ -254,6 +269,80 @@ def test_write_geozarr_data_semantics(tmp_path: pathlib.Path) -> None:
 
     # no CF grid-mapping array is written: proj:code is the CRS (#352)
     assert "spatial_ref" not in output["measurements/reflectance/r120m"]
+
+
+def _values(group: zarr.Group, path: str) -> np.ndarray:
+    """The values of the array at `path` below the root `group`."""
+    return np.asarray(zarr.open_array(group.store, path=path, mode="r")[...])
+
+
+def _declare_cld_cf_fill(group: zarr.Group) -> None:
+    """Make the r20m cloud probability declare the CF `_FillValue` 101, holding it
+    in a whole 3x3 window and in one pixel of the next."""
+    cld = zarr.open_array(group.store, path="quality/probability/r20m/cld", mode="r+")
+    cld.attrs["_FillValue"] = "AAAAAABAWUA="  # float64 101.0, base64
+    cld[0:3, 0:3] = 101.0
+    cld[0, 3] = 101.0
+
+
+def test_write_geozarr_skips_a_float_cf_fill(tmp_path: pathlib.Path) -> None:
+    """
+    A float probability that declares a numeric CF `_FillValue` holds it where
+    it is nodata. A generated level's block mean skips it, as the converter's
+    mean skips the NaN xarray decodes it to, and an all-nodata window keeps
+    it. A DataTree source, decoded or raw, writes the same data as the store.
+    """
+    _, source, output = _written_store(_L2A_PATH, tmp_path, seeded=_declare_cld_cf_fill)
+    previous = _values(source, "quality/probability/r20m/cld")
+    masked = np.where(previous == 101.0, np.nan, previous)
+    expected = _reference_nan_mean(masked, 3)
+    expected[np.isnan(expected)] = 101.0
+    generated = _values(output, "quality/probability/r60m/cld")
+    assert generated[0, 0] == 101.0
+    np.testing.assert_array_equal(generated, expected)
+
+    input_path = tmp_path / (_L2A_PATH.stem + ".zarr")
+    for mask_and_scale in (True, False):
+        tree = xr.open_datatree(
+            str(input_path), engine="zarr", consolidated=False, mask_and_scale=mask_and_scale
+        )
+        tree_output = tmp_path / f"from_tree_{mask_and_scale}.zarr"
+        write_geozarr(load_sentinel2(tree), tree, str(tree_output))
+        from_tree = zarr.open_group(tree_output, mode="r", use_consolidated=False)
+        np.testing.assert_array_equal(_values(from_tree, "quality/probability/r60m/cld"), expected)
+
+
+def test_write_geozarr_from_a_zarr_v2_backed_datatree(tmp_path: pathlib.Path) -> None:
+    """
+    A DataTree read from a Zarr V2 store converts: the tree's view validates
+    into the input model, the stored documents are exactly the plan, and a
+    native band is copied. The meteorology groups, which only the Zarr V2
+    fixtures hold, are georeferenced from the latitude/longitude values the
+    writer read from the tree, and lose the source `Conventions` claim (#353).
+    """
+    v2_path = next(path for path in sorted(s2_example_json_paths) if "MSIL2A" in path.stem)
+    input_path = create_zarrv2_group_from_json(v2_path, tmp_path)
+    _seed_input_store(zarr.open_group(input_path, mode="r+", zarr_format=2))
+    tree = xr.open_datatree(str(input_path), engine="zarr", consolidated=False, chunks={})
+    output_path = tmp_path / "planned.zarr"
+    plan = write_geozarr(load_sentinel2(tree), tree, str(output_path))
+    output = zarr.open_group(output_path, mode="r", use_consolidated=False)
+    observed = GroupSpecV3.from_stored_metadata_json(read_documents(output))
+    assert observed.model_dump(mode="json") == plan.model_dump(mode="json")
+    meteorology = observed.model_dump(mode="json")["members"]["conditions"]["members"][
+        "meteorology"
+    ]["members"]
+    for group in ("cams", "ecmwf"):
+        # the seeded 9-point regular grid
+        attributes = meteorology[group]["attributes"]
+        assert attributes["proj:code"] == "EPSG:4326"
+        assert attributes["spatial:transform"] == [0.25, 0.0, 8.0, 0.0, -0.25, 48.0]
+        assert "Conventions" not in attributes
+    source = zarr.open_group(input_path, mode="r", zarr_format=2)
+    np.testing.assert_array_equal(
+        _values(output, "measurements/reflectance/r60m/b01"),
+        _values(source, "measurements/reflectance/r60m/b01"),
+    )
 
 
 def test_write_geozarr_scale_offset_codec_stores_the_esa_integers(tmp_path: pathlib.Path) -> None:
@@ -288,30 +377,66 @@ def test_write_geozarr_scale_offset_codec_stores_the_esa_integers(tmp_path: path
         np.testing.assert_array_equal(repacked, integers, err_msg=path)
 
 
-@pytest.mark.parametrize("factor", [2, 3])
-@pytest.mark.parametrize("var_name", ["scl", "b00"])
-def test_coarsen_classification_takes_the_window_centre(var_name: str, factor: int) -> None:
-    """Classification variables (SCL, L1C cloud bitmask) take the centre pixel
-    of each window; for an even factor, the lower-right of the middle pixels."""
-    size = 2 * factor
-    data = np.arange(size * size, dtype="uint8").reshape(size, size)
-    result = _coarsen(data, factor, var_name, fill=0)
-    centre = factor // 2
-    np.testing.assert_array_equal(result, data[centre::factor, centre::factor])
+_COARSEN_CENTRE = np.arange(36, dtype="uint8").reshape(6, 6)
 
 
-def test_coarsen_float_keeps_all_nan_windows_nan() -> None:
-    """The float block mean skips NaN, and a window holding nothing but NaN
-    stays NaN (it is nodata, not zero)."""
-    data = np.array(
-        [
-            [1.0, 2.0, np.nan, np.nan],
-            [3.0, np.nan, np.nan, np.nan],
-        ],
-        dtype="float32",
-    )
-    result = _coarsen(data, 2, "b02", fill=None)
-    np.testing.assert_array_equal(result, np.array([[2.0, np.nan]], dtype="float32"))
+@pytest.mark.parametrize(
+    ("data", "factor", "var", "fill", "expected"),
+    [
+        # classification variables (SCL, the L1C cloud bitmask) take each window's
+        # centre pixel; for an even factor, the lower-right of the middle pixels
+        (_COARSEN_CENTRE[:4, :4], 2, "scl", 0, _COARSEN_CENTRE[1:4:2, 1:4:2]),
+        (_COARSEN_CENTRE, 3, "b00", 0, _COARSEN_CENTRE[1::3, 1::3]),
+        # the float block mean skips NaN, and an all-NaN window stays NaN
+        (
+            np.array([[1.0, 2.0, np.nan, np.nan], [3.0, np.nan, np.nan, np.nan]], "float32"),
+            2,
+            "b02",
+            None,
+            np.array([[2.0, np.nan]], "float32"),
+        ),
+        # a float CF `_FillValue` that is a number stands in for NaN: the mean
+        # skips it too, and an all-nodata window keeps it
+        (
+            np.array([[101.0, 1.0, 101.0, 101.0], [3.0, np.nan, 101.0, np.nan]], "float32"),
+            2,
+            "cld",
+            101.0,
+            np.array([[2.0, 101.0]], "float32"),
+        ),
+        # integers skip the declared nodata, round (not truncate), and keep the
+        # fill in an all-nodata window
+        (
+            np.array([[9, 9, 4, 5], [9, 9, 6, 4]], "uint16"),
+            2,
+            "b02",
+            9,
+            np.array([[9, 5]], "uint16"),
+        ),
+        # an integer array that declares no nodata is averaged whole, zeros included
+        (
+            np.array([[0, 0, 4, 5], [0, 1, 6, 6]], "uint16"),
+            2,
+            "b02",
+            None,
+            np.array([[0, 5]], "uint16"),
+        ),
+    ],
+    ids=[
+        "classification-even",
+        "classification-odd",
+        "float-nan",
+        "float-cf-fill",
+        "integer-nodata",
+        "integer-undeclared",
+    ],
+)
+def test_coarsen(
+    data: np.ndarray, factor: int, var: str, fill: float | None, expected: np.ndarray
+) -> None:
+    """`_coarsen` downsamples with the converter's arithmetic for each kind of
+    variable and each nodata declaration."""
+    np.testing.assert_array_equal(_coarsen(data, factor, var, fill=fill), expected)
 
 
 def test_coarsen_refuses_quality_masks() -> None:
@@ -325,10 +450,10 @@ def test_write_geozarr_refuses_a_source_missing_the_planned_arrays(
     tmp_path: pathlib.Path,
 ) -> None:
     """A source store that lacks a planned array's data is refused."""
-    input_path = create_zarrv2_group_from_json(s2_example_json_paths[0], tmp_path)
-    input_group = zarr.open_group(input_path, mode="r", zarr_format=2)
+    input_path = create_zarrv3_group_from_json(_L2A_PATH, tmp_path)
+    input_group = zarr.open_group(input_path, mode="r", zarr_format=3)
     root = load_sentinel2(input_group)
-    empty_source = zarr.create_group(tmp_path / "empty.zarr", zarr_format=2)
+    empty_source = zarr.create_group(tmp_path / "empty.zarr", zarr_format=3)
     with pytest.raises(ValueError, match="input source"):
         write_geozarr(root, empty_source, str(tmp_path / "out.zarr"))
 
@@ -338,12 +463,12 @@ def test_write_geozarr_refuses_values_that_do_not_cast_safely(tmp_path: pathlib.
     (float32 reflectance, planned as uint16) is refused, not cast silently."""
     document = json.loads(_L2A_PATH.read_text())
     reflectance = document["members"]["measurements"]["members"]["reflectance"]
-    reflectance["members"]["r10m"]["members"]["b02"]["dtype"] = "<f4"
+    reflectance["members"]["r10m"]["members"]["b02"]["data_type"] = "float32"
     document_path = tmp_path / _L2A_PATH.name
     document_path.write_text(json.dumps(document))
-    input_path = create_zarrv2_group_from_json(document_path, tmp_path)
-    _seed_input_store(zarr.open_group(input_path, mode="r+", zarr_format=2))
-    source = zarr.open_group(input_path, mode="r", zarr_format=2)
+    input_path = create_zarrv3_group_from_json(document_path, tmp_path)
+    _seed_input_store(zarr.open_group(input_path, mode="r+", zarr_format=3))
+    source = zarr.open_group(input_path, mode="r", zarr_format=3)
     with pytest.raises(ValueError, match="does not cast safely"):
         write_geozarr(load_sentinel2(source), source, str(tmp_path / "out.zarr"))
 
@@ -353,9 +478,9 @@ def test_write_geozarr_refuses_an_output_that_differs_from_the_plan(
 ) -> None:
     """An output location that already holds a different hierarchy is refused
     with an error that says to remove it."""
-    input_path = create_zarrv2_group_from_json(_L2A_PATH, tmp_path)
-    _seed_input_store(zarr.open_group(input_path, mode="r+", zarr_format=2))
-    source = zarr.open_group(input_path, mode="r", zarr_format=2)
+    input_path = create_zarrv3_group_from_json(_L2A_PATH, tmp_path)
+    _seed_input_store(zarr.open_group(input_path, mode="r+", zarr_format=3))
+    source = zarr.open_group(input_path, mode="r", zarr_format=3)
     output_path = tmp_path / "out.zarr"
     zarr.create_group(output_path, attributes={"written": "before"})
     with pytest.raises(FileExistsError, match="remove it before converting"):
@@ -369,7 +494,7 @@ def test_write_geozarr_rewrites_an_output_that_holds_the_plan(tmp_path: pathlib.
     _written_store(_L2A_PATH, tmp_path)
     output_path = tmp_path / "planned.zarr"
     reference = _store_contents(output_path)
-    source = zarr.open_group(tmp_path / (_L2A_PATH.stem + ".zarr"), mode="r", zarr_format=2)
+    source = zarr.open_group(tmp_path / (_L2A_PATH.stem + ".zarr"), mode="r", zarr_format=3)
     write_geozarr(load_sentinel2(source), source, str(output_path))
     assert _store_contents(output_path) == reference
 
@@ -389,7 +514,7 @@ def _store_contents(path: pathlib.Path) -> dict[str, object]:
     return contents
 
 
-@pytest.mark.parametrize("source_path", s2_example_json_paths, ids=get_stem)
+@pytest.mark.parametrize("source_path", _SOURCE_PATHS, ids=get_stem)
 def test_write_geozarr_from_a_datatree_matches_the_store_write(
     source_path: pathlib.Path, tmp_path: pathlib.Path
 ) -> None:
@@ -400,9 +525,9 @@ def test_write_geozarr_from_a_datatree_matches_the_store_write(
     tree holds the raw packed values (`mask_and_scale=False`) or the decoded
     ones, which the reader re-encodes as xarray's own writer would.
     """
-    input_path = create_zarrv2_group_from_json(source_path, tmp_path)
-    _seed_input_store(zarr.open_group(input_path, mode="r+", zarr_format=2))
-    source = zarr.open_group(input_path, mode="r", zarr_format=2)
+    input_path = create_zarrv3_group_from_json(source_path, tmp_path)
+    _seed_input_store(zarr.open_group(input_path, mode="r+", zarr_format=3))
+    source = zarr.open_group(input_path, mode="r", zarr_format=3)
     store_output = tmp_path / "from_store.zarr"
     write_geozarr(load_sentinel2(source), source, str(store_output))
     reference = _store_contents(store_output)
@@ -430,7 +555,7 @@ class _LabelSource:
     def values(self, path: str) -> np.ndarray | None:
         return self._values if path == "conditions/geometry/band" else None
 
-    def nodata(self, path: str) -> int | None:
+    def nodata(self, path: str) -> float | None:
         return None
 
     def is_group(self, path: str) -> bool:
@@ -457,43 +582,74 @@ def test_fill_decodes_bytes_labels_into_a_string_array() -> None:
 
 
 @pytest.mark.parametrize(
-    ("fill_value", "attributes", "expected"),
+    ("dtype", "attributes", "expected"),
     [
-        (0, {}, 0),
-        (None, {"_FillValue": 255}, 255),
-        (None, {"fill_value": 0}, 0),
-        (7, {"_FillValue": 255, "fill_value": 0}, 7),
-        (None, {"_FillValue": 255, "fill_value": 0}, 255),
-        (None, {}, None),
-        (None, {"fill_value": "NaN"}, None),
+        ("uint8", {"_FillValue": 255}, 255),
+        ("uint8", {"fill_value": 0}, 0),
+        ("uint8", {"_FillValue": 255, "fill_value": 0}, 255),
+        ("uint8", {}, None),
+        ("uint8", {"fill_value": "NaN"}, None),
+        ("uint8", {"fill_value": "0"}, 0),
+        # float64 101.0 and NaN, base64-encoded as xarray stores a float `_FillValue`
+        ("float32", {"_FillValue": "AAAAAABAWUA="}, 101.0),
+        ("float32", {"_FillValue": "AAAAAAAA+H8=", "fill_value": 101}, None),
+        ("float32", {"fill_value": 101}, None),
+        ("float32", {}, None),
     ],
     ids=[
-        "zarr-fill-value",
-        "cf-attribute",
-        "eopf-attribute",
-        "zarr-fill-value-first",
-        "cf-before-eopf",
-        "undeclared",
-        "not-a-number",
+        "integer-cf-attribute",
+        "integer-eopf-attribute",
+        "integer-cf-before-eopf",
+        "integer-undeclared",
+        "integer-not-a-number",
+        "integer-string",
+        "float-cf-attribute",
+        "float-cf-nan",
+        "float-eopf-attribute-only",
+        "float-undeclared",
     ],
 )
 def test_source_readers_report_the_declared_nodata(
-    fill_value: int | None, attributes: dict[str, Any], expected: int | None
+    dtype: str, attributes: dict[str, Any], expected: float | None, tmp_path: pathlib.Path
 ) -> None:
     """
-    Both source readers report the nodata an input array declares, in the
-    converter's order: the CF `_FillValue` (a Zarr V2 array's `fill_value`,
-    xarray's encoding, or the attribute), then the EOPF `fill_value`
-    attribute; an array that declares none has none.
+    Both source readers report the nodata an input array declares, for a tree
+    opened decoded or raw. For an integer array it is the CF `_FillValue`,
+    then the EOPF `fill_value` attribute, the first that reads as an integer
+    (an integer string does, as the plan reads it). For a float array it is the CF
+    `_FillValue` alone, unless NaN: the converter skips only what xarray
+    decodes to NaN. A Zarr V3 array's own `fill_value` is not a declaration,
+    because xarray does not read it as `_FillValue`.
     """
-    group = zarr.open_group({}, mode="w", zarr_format=2)
+    store_path = tmp_path / "source.zarr"
+    group = zarr.open_group(store_path, mode="w", zarr_format=3)
     group.create_array(
-        "level/var", shape=(2, 2), dtype="uint8", fill_value=fill_value
+        "level/var", shape=(2, 2), dtype=dtype, fill_value=7, dimension_names=["y", "x"]
     ).attrs.update(attributes)
     assert ZarrSourceReader(group).nodata("level/var") == expected
 
-    variable = xr.DataArray(np.zeros((2, 2), dtype="uint8"), dims=["y", "x"], attrs=attributes)
-    if fill_value is not None:
-        variable.encoding["_FillValue"] = fill_value
-    tree = xr.DataTree.from_dict({"level": xr.Dataset({"var": variable})})
-    assert DataTreeSourceReader(tree).nodata("level/var") == expected
+    for mask_and_scale in (True, False):
+        tree = xr.open_datatree(
+            str(store_path), engine="zarr", consolidated=False, mask_and_scale=mask_and_scale
+        )
+        assert DataTreeSourceReader(tree).nodata("level/var") == expected, f"{mask_and_scale=}"
+
+
+def test_tree_reader_reads_a_zarr_v2_fill_value_as_nodata(tmp_path: pathlib.Path) -> None:
+    """For a tree read from a Zarr V2 store, the array's `fill_value` is the CF
+    `_FillValue` (xarray reads it so), and it comes before the EOPF attribute."""
+    store_path = tmp_path / "source.zarr"
+    group = zarr.open_group(store_path, mode="w", zarr_format=2)
+    group.create_array("level/var", shape=(2, 2), dtype="uint8", fill_value=7).attrs.update(
+        {"_ARRAY_DIMENSIONS": ["y", "x"], "fill_value": 0}
+    )
+    tree = xr.open_datatree(str(store_path), engine="zarr", consolidated=False)
+    assert DataTreeSourceReader(tree).nodata("level/var") == 7
+
+
+def test_zarr_source_reader_refuses_a_zarr_v2_group() -> None:
+    """A Zarr V2 group is not read directly: its `fill_value` means something
+    else to xarray than a Zarr V3 array's, so the tree reader takes it."""
+    group = zarr.open_group({}, mode="w", zarr_format=2)
+    with pytest.raises(ValueError, match="open it as an xarray DataTree"):
+        ZarrSourceReader(group)

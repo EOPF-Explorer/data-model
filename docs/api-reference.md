@@ -59,8 +59,9 @@ Converts a Sentinel-2 L1C or L2A DataTree to the optimized pyramid
 | `scale_offset_codec` | `False` (default): ESA layout with CF scale attributes. `True`: pack reflectance with the Zarr `scale_offset` + `cast_value` codecs. See [Encoding](converter.md#encoding). |
 
 The lower-level, spec-level API lives in `eopf_geozarr.data_api`:
-`load_sentinel2(source)` validates a Zarr group or an xarray DataTree into the
-`Sentinel2Root` input model, `plan_geozarr(root, policy=...)` derives the
+`load_sentinel2(source)` validates a Zarr V3 group or an xarray DataTree into the
+`Sentinel2Root` input model, which describes a product in its Zarr V3 (CPM 3)
+form, `plan_geozarr(root, policy=...)` derives the
 output hierarchy as a `Sentinel2GeoZarr`, and `write_geozarr(root, source,
 store, policy=...)` writes the planned documents and fills in the chunk data.
 The `WritePolicy` holds the four layout options above (`spatial_chunk`,

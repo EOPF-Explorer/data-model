@@ -1,4 +1,4 @@
-"""Multiscale (overview) generation for OLCI data.
+"""Multiscale (overview) generation for Sentinel-3 swath data (OLCI, SLSTR LST).
 
 Both reduction strategies operate over a configurable pair of spatial
 dimensions (default the raw-swath ``(rows, columns)``; the converter's
@@ -31,7 +31,7 @@ import structlog
 import xarray as xr
 
 from eopf_geozarr.conversion.encoding_utils import find_fill_value
-from eopf_geozarr.s3_olci_optimization.olci_band_mapping import OLCI_L1_BANDS
+from eopf_geozarr.s3_optimization.olci_band_mapping import OLCI_L1_BANDS
 
 if TYPE_CHECKING:
     from collections.abc import Collection
@@ -209,7 +209,8 @@ def reduce_swath(
     are decimated by trimmed stride; variables that do not span the *dims*
     spatial dimensions are passed through unchanged.
 
-    This fucntion can easily be extended by providing addtional `bands` to allow SLSTR multiscale computation.
+    Other Sentinel-3 products use the same reduction by passing their own *bands*,
+    e.g. ``("lst",)`` for SLSTR LST (see ``s3_converter.S3_MS_BANDS_BY_PRODUCT``).
 
     Parameters
     ----------
@@ -223,7 +224,8 @@ def reduce_swath(
         The two spatial dimensions to reduce over.
     bands:
         Names of the band variables that get fill-aware block averaging;
-        see :data:`OLCI_BANDS_BY_PRODUCT` for the bands of each product type.
+        see ``s3_converter.S3_MS_BANDS_BY_PRODUCT`` for the bands of each product
+        type (OLCI and SLSTR LST).
 
     Returns
     -------
@@ -241,7 +243,7 @@ def reduce_swath(
     if factor == 1:
         return ds
 
-    olci_band_set: frozenset[str] = frozenset(bands)
+    band_set: frozenset[str] = frozenset(bands)
     result_vars: dict[str, xr.DataArray] = {}
     result_coords: dict[str, xr.DataArray] = {}
 
@@ -294,7 +296,7 @@ def reduce_swath(
         # packing, so averaging raw packed values is exact.
         is_altitude: bool = str(var.attrs.get("standard_name") or name) == "altitude"
 
-        if (name in olci_band_set or is_altitude) and is_swath_2d:
+        if (name in band_set or is_altitude) and is_swath_2d:
             if var_dims != dims:
                 log.info("Transposing band to canonical spatial dim order", band=name)
                 var = var.transpose(*dims)

@@ -2054,7 +2054,7 @@
         "processing:level": "L1",
         "processing:lineage": "systematic",
         "processing:software": {
-          "EOPF_GEOZARR": "v0.13.2-112-gf69a0b8-dirty",
+          "EOPF_GEOZARR": "v0.13.2-125-gc9e9dc2-dirty",
           "PUG": "03.51"
         },
         "processing:version": "1.0.0",
