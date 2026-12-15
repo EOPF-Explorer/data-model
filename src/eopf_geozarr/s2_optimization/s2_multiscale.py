@@ -476,13 +476,19 @@ def generic_multiscales(
 
     # Add `additional_attributes` to every level in one place. The finest level and
     # levels reused from the source were written before this function ran, so the
-    # arrays on disk are updated as well as the in-memory datasets.
+    # arrays on disk are updated as well as the in-memory datasets. An attribute that
+    # the source already has is kept: for SCL, the CPM value wins when CPM adds it.
     if additional_attributes is not None:
         for level_path, level_ds in dst_processed_groups.items():
             for data_var in level_ds.data_vars:
-                level_ds[data_var].attrs.update(additional_attributes)
+                attrs = level_ds[data_var].attrs
+                for k, v in additional_attributes.items():
+                    attrs.setdefault(k, v)
+
                 level_array = output_group[f"{level_path.lstrip('/')}/{data_var}"]
-                level_array.attrs.update(cast("dict[str, JSON]", additional_attributes))
+                level_array.attrs.update(
+                    cast("dict[str, JSON]", {k: attrs[k] for k in additional_attributes})
+                )
 
     # add it as none here to be recognized later and can be created as a zarr root with necessary metadata
     dst_processed_groups[base_path] = None
