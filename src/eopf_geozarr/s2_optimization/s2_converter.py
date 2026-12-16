@@ -319,16 +319,25 @@ def add_s2_reflectance_stac_info(
 
 
 def is_sentinel2_dataset(group: zarr.Group) -> bool:
-    """Lightweight structural check for Sentinel-2 stores, of either Zarr format.
+    """Lightweight check for Sentinel-2 stores, of either Zarr format.
 
-    This checks the handful of root-level members that already distinguish an
-    S2 product from anything else we route on: S2 has
-    ``measurements``/``quality``/``conditions`` directly at the root, with an
-    S2-specific ``measurements/reflectance`` group underneath. Sentinel-1, by
-    contrast, nests those same three groups one level down under arbitrary
-    per-polarization product-id groups. The full ``Sentinel2Root`` input model
-    (``eopf_geozarr.data_api.s2``) describes Zarr V3 products only.
+    The structure must match. S2 has ``measurements``/``quality``/
+    ``conditions`` directly at the root, with a ``measurements/reflectance``
+    group of resolution groups underneath. Sentinel-3 has the same three root
+    groups but no ``measurements/reflectance`` group. Sentinel-1 nests the same three groups
+    one level down, under per-polarization product-id groups. The full
+    ``Sentinel2Root`` input model (``eopf_geozarr.data_api.s2``) describes
+    Zarr V3 products only.
+
+    When the root `stac_discovery` attribute names a product type (read by
+    `SType.from_stac_discovery`), it must also be L1C or L2A. So a product
+    that declares another type is not taken for S2, even if its structure
+    matches.
     """
+    product_type = utils.SType.from_stac_discovery(group.attrs.get("stac_discovery"))
+    if product_type is not None and product_type not in (utils.SType.L1C, utils.SType.L2A):
+        return False
+
     if set(group.keys()) != {"measurements", "quality", "conditions"}:
         return False
 

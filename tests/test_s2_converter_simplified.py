@@ -6,15 +6,19 @@ Tests the new simplified approach that uses only xarray and proper metadata cons
 
 import json
 import uuid
+from collections.abc import Callable
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 import numpy as np
 import pytest
 import xarray as xr
 import zarr
 from pydantic import ValidationError
+from pydantic_zarr.v2 import GroupSpec as GroupSpecV2
+from pydantic_zarr.v3 import GroupSpec as GroupSpecV3
 from zarr.core.group import ConsolidatedMetadata
+from zarr.storage import MemoryStore
 
 from eopf_geozarr.conversion.utils import (
     SType,
@@ -27,7 +31,84 @@ from eopf_geozarr.s2_optimization.s2_converter import (
     add_s2_reflectance_stac_info,
     convert_s2_optimized,
     initialize_crs_from_dataset,
+    is_sentinel2_dataset,
 )
+from eopf_geozarr.zarr_io import write_hierarchy
+
+_TEST_DATA = Path("tests/_test_data")
+_V3_S2 = sorted((_TEST_DATA / "v3_s2_examples").glob("*.json"))
+_V3_S3 = sorted((_TEST_DATA / "v3_s3_examples").glob("*.json"))
+_V2_S2 = sorted((_TEST_DATA / "s2_examples").glob("*.json"))
+_V2_S3 = sorted((_TEST_DATA / "s3_examples").glob("*.json"))
+_V2_S1 = sorted((_TEST_DATA / "s1_examples").glob("*.json"))
+
+
+def _without_stac(document: dict[str, object]) -> dict[str, object]:
+    attributes = cast("dict[str, object]", document["attributes"])
+    attributes.pop("stac_discovery", None)
+    return document
+
+
+def _with_product_type(product_type: str) -> Callable[[dict[str, object]], dict[str, object]]:
+    def edit(document: dict[str, object]) -> dict[str, object]:
+        attributes = cast("dict[str, object]", document["attributes"])
+        attributes["stac_discovery"] = {"properties": {"product:type": product_type}}
+        return document
+
+    return edit
+
+
+def _with_reflectance_group(document: dict[str, object]) -> dict[str, object]:
+    """Give `measurements` a `reflectance` group of one resolution group, as S2 has."""
+    members = cast("dict[str, Any]", document["members"])
+    resolution = {"node_type": "group", "attributes": {}, "members": {}}
+    reflectance = {"node_type": "group", "attributes": {}, "members": {"r10m": resolution}}
+    if "zarr_format" in document:
+        resolution["zarr_format"] = reflectance["zarr_format"] = document["zarr_format"]
+    members["measurements"]["members"]["reflectance"] = reflectance
+    return document
+
+
+def _unchanged(document: dict[str, object]) -> dict[str, object]:
+    return document
+
+
+_DETECTION_CASES: list[tuple[str, Path, Callable[[dict[str, object]], dict[str, object]], bool]] = [
+    *((f"v3 {p.stem[:26]}", p, _unchanged, True) for p in _V3_S2),
+    *((f"v2 {p.stem[:26]}", p, _unchanged, True) for p in _V2_S2),
+    *((f"v3 {p.stem[:26]}", p, _unchanged, False) for p in _V3_S3),
+    *((f"v2 {p.stem[:26]}", p, _unchanged, False) for p in _V2_S3),
+    *((f"v2 {p.stem[:26]}", p, _unchanged, False) for p in _V2_S1),
+    ("S2 without stac_discovery", _V3_S2[0], _without_stac, True),
+    ("S2 labelled as S3", _V3_S2[0], _with_product_type("S03OLCEFR"), False),
+    ("S2 labelled as unknown", _V3_S2[0], _with_product_type("mystery"), True),
+    ("S3 with a reflectance group", _V3_S3[0], _with_reflectance_group, False),
+    (
+        "S3 with a reflectance group, no stac_discovery",
+        _V3_S3[0],
+        lambda d: _with_reflectance_group(_without_stac(d)),
+        True,
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("path", "edit", "expected"),
+    [case[1:] for case in _DETECTION_CASES],
+    ids=[case[0] for case in _DETECTION_CASES],
+)
+def test_is_sentinel2_dataset(
+    path: Path, edit: Callable[[dict[str, object]], dict[str, object]], expected: bool
+) -> None:
+    """The product type in `stac_discovery`, when it names one, must be an S2 level;
+    the structure must match. Sentinel-3 has the same root groups as Sentinel-2."""
+    document = edit(json.loads(path.read_text()))
+    spec = (
+        GroupSpecV3.model_validate(document)
+        if document.get("zarr_format") == 3
+        else GroupSpecV2.model_validate(document)
+    )
+    assert is_sentinel2_dataset(write_hierarchy(spec, MemoryStore())) is expected
 
 
 def test_validate_s2_input_skips_trees_without_zarr_backend() -> None:
