@@ -2,6 +2,20 @@
 
 This directory contains the GitHub Actions workflows and configuration for the eopf-geozarr project.
 
+## Branches and releases
+
+| Branch | Takes | Releases |
+|---|---|---|
+| `main` | Features and bug fixes | Stable versions (`0.x`) |
+| `next` | The refactor and breaking changes for `1.0.0` | Release candidates (`1.0.0rc1`, `rc2`, ...) |
+
+- Open your pull request against `main`, unless it is a part of the refactor.
+- Until `1.0.0`, the Sentinel-2 writer (`s2_optimization/`) on `main` takes only bug fixes, because `next` replaces it.
+- Merge `main` into `next` regularly, with a merge commit. Do not squash.
+- Merge `next` into `main` one time, with a merge commit, to release `1.0.0`.
+- `next` uses `release-please-config.next.json` and `.release-please-manifest.next.json`.
+- To test a release candidate: `pip install "eopf-geozarr==1.0.0rc1"`.
+
 ## Workflows
 
 ### 1. CI Workflow (`ci.yml`)
