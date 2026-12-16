@@ -60,7 +60,7 @@ from zarr_cm.proj import CMO as PROJ_CMO
 from zarr_cm.spatial import CMO as SPATIAL_CMO
 from zarr_metadata.typed_json import check
 
-from eopf_geozarr.conversion.utils import sanitize_array_attrs
+from eopf_geozarr.conversion.utils import SType, sanitize_array_attrs
 from eopf_geozarr.data_api.datatree import group_spec_from_datatree
 from eopf_geozarr.data_api.geozarr.scope import GEOZARR_SCOPE
 from eopf_geozarr.data_api.geozarr.v3 import DataArray
@@ -192,22 +192,21 @@ def load_sentinel2(source: zarr.Group | xr.DataTree) -> Sentinel2Root:
 def product_level(root: Sentinel2Root) -> S2Level:
     """
     The product level (L1C or L2A) of a Sentinel-2 product, read from the
-    `stac_discovery` root attribute (the STAC id and `product:type` both
-    carry it). Raises `ValueError` when neither names a known level.
+    `stac_discovery` root attribute by `SType.from_stac_discovery` (its
+    `product:type`, else its STAC id). The CLI's Sentinel-2 detection reads
+    it the same way. Raises `ValueError` when it names no known product
+    type, or one that is not a Sentinel-2 level.
     """
-    stac = root.attributes.stac_discovery
-    candidates: list[object] = [stac.get("id")]
-    properties = stac.get("properties")
-    if isinstance(properties, dict):
-        candidates.append(properties.get("product:type"))
-    for candidate in candidates:
-        if not isinstance(candidate, str):
-            continue
-        for level in ("L2A", "L1C"):
-            # "MSIL2A" in product ids; "S2MSI2A" in product:type
-            if level in candidate or candidate.endswith(level[1:]):
-                return level
-    msg = "Could not determine the Sentinel-2 product level (L1C or L2A) from stac_discovery"
+    product_type = SType.from_stac_discovery(root.attributes.stac_discovery)
+    if product_type is SType.L1C:
+        return "L1C"
+    if product_type is SType.L2A:
+        return "L2A"
+    found = "no known product type" if product_type is None else f"product type {product_type}"
+    msg = (
+        "Could not determine the Sentinel-2 product level (L1C or L2A) from "
+        f"stac_discovery: it names {found}"
+    )
     raise ValueError(msg)
 
 

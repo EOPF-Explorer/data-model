@@ -583,13 +583,52 @@ def test_plan_keeps_the_source_scl_flags() -> None:
         assert attributes["flag_meanings"] == source["flag_meanings"]
 
 
+_PRODUCT_LEVEL_CASES: list[tuple[str, dict[str, Any], str]] = [
+    ("L1C product:type", {"properties": {"product:type": "S02MSIL1C"}}, "L1C"),
+    ("L2A product:type", {"properties": {"product:type": "S02MSIL2A"}}, "L2A"),
+    ("L2A id only", {"id": "S02MSIL2A_20260716T100601_00000_C0022_TC0F"}, "L2A"),
+    ("V2 L1C id only", {"id": "S2B_MSIL1C_20250113T103309_N0511_R108_T32TLQ"}, "L1C"),
+    # the trailing hex code of a CPM id can end in "2A"; it is not the level
+    ("L1C id ending in 2A", {"id": "S02MSIL1C_20260721T102041_00000_A0065_T12A"}, "L1C"),
+    (
+        "product:type before id",
+        {"id": "S02MSIL2A_x", "properties": {"product:type": "S02MSIL1C"}},
+        "L1C",
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("stac", "expected"),
+    [case[1:] for case in _PRODUCT_LEVEL_CASES],
+    ids=[case[0] for case in _PRODUCT_LEVEL_CASES],
+)
+def test_product_level(stac: dict[str, Any], expected: str) -> None:
+    """The level comes from `product:type`, else from the start of the STAC id."""
+    document = _read(_INPUT_PATHS[0])
+    document["attributes"]["stac_discovery"] = stac
+    assert product_level(Sentinel2Root.model_validate(document)) == expected
+
+
 def test_product_level_requires_stac_discovery_evidence() -> None:
     """A product whose stac_discovery names no L1C/L2A level is refused."""
     path = _INPUT_PATHS[0]
     document = _read(path)
     document["attributes"]["stac_discovery"] = {"id": "mystery", "properties": {}}
     root = Sentinel2Root.model_validate(document)
-    with pytest.raises(ValueError, match="product level"):
+    with pytest.raises(ValueError, match="names no known product type"):
+        product_level(root)
+
+
+def test_product_level_refuses_another_product_type() -> None:
+    """A product whose stac_discovery names a non-S2 product type is refused."""
+    document = _read(_INPUT_PATHS[0])
+    document["attributes"]["stac_discovery"] = {
+        "id": "S02MSIL2A_x",
+        "properties": {"product:type": "S03OLCEFR"},
+    }
+    root = Sentinel2Root.model_validate(document)
+    with pytest.raises(ValueError, match="names product type EFR"):
         product_level(root)
 
 
