@@ -92,26 +92,6 @@ class SType(StrEnum):
         return None
 
     @classmethod
-    def from_stac_discovery(cls, stac: object) -> SType | None:
-        """Product type from a root `stac_discovery` attribute.
-
-        Its `product:type` property is read first (e.g. `S02MSIL2A`), then its
-        STAC `id` (e.g. `S2A_MSIL2A_...`). Returns None when `stac` is not a
-        mapping or neither value names a known type.
-        """
-        if not isinstance(stac, Mapping):
-            return None
-        stac_mapping = cast("Mapping[str, object]", stac)
-        properties = stac_mapping.get("properties")
-        candidates: list[object] = [stac_mapping.get("id")]
-        if isinstance(properties, Mapping):
-            candidates.insert(0, cast("Mapping[str, object]", properties).get("product:type"))
-        for candidate in candidates:
-            if isinstance(candidate, str) and (found := cls.from_filename(candidate)) is not None:
-                return found
-        return None
-
-    @classmethod
     def from_datatree(cls, dt: xr.DataTree) -> SType | None:
         """Product level from `stac_discovery` `product:type`, else from the tree name.
 

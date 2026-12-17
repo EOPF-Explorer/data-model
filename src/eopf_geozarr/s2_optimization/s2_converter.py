@@ -10,10 +10,15 @@ from typing import TYPE_CHECKING, Any, TypedDict
 import structlog
 import xarray as xr
 import zarr
+from pydantic import TypeAdapter
+from pydantic_zarr.v2 import GroupSpec
 from pyproj import CRS
 
 from eopf_geozarr.conversion import utils
 from eopf_geozarr.conversion.geozarr import get_zarr_group
+from eopf_geozarr.data_api.s1 import Sentinel1Root
+from eopf_geozarr.data_api.s2 import Sentinel2Root
+from eopf_geozarr.zarr_io import read_documents
 
 from .s2_multiscale import (
     _AUX_MULTISCALES,
@@ -128,7 +133,8 @@ def _validate_s2_input(dt_input: xr.DataTree) -> None:
         is_s2 = is_sentinel2_dataset(backing_group)
     except TypeError:
         # is_sentinel2_dataset can still raise on backing stores it can't
-        # introspect at all; treat that as "not checkable" rather than "not S2".
+        # introspect at all (neither the Zarr V2 model nor the V3 structural
+        # check apply); treat that as "not checkable" rather than "not S2".
         log.info("Backing zarr store could not be validated; skipping input store validation")
         return
     if not is_s2:
@@ -352,25 +358,33 @@ def convert_s2_optimized(
 
 
 def is_sentinel2_dataset(group: zarr.Group) -> bool:
-    """Lightweight check for Sentinel-2 stores, of either Zarr format.
+    if group.metadata.zarr_format == 3:
+        return _is_sentinel2_dataset_v3(group)
 
-    The structure must match. S2 has ``measurements``/``quality``/
-    ``conditions`` directly at the root, with a ``measurements/reflectance``
-    group of resolution groups underneath. Sentinel-3 has the same three root
-    groups but no ``measurements/reflectance`` group. Sentinel-1 nests the same three groups
-    one level down, under per-polarization product-id groups. The full
-    ``Sentinel2Root`` input model (``eopf_geozarr.data_api.s2``) describes
-    Zarr V3 products only.
-
-    When the root `stac_discovery` attribute names a product type (read by
-    `SType.from_stac_discovery`), it must also be L1C or L2A. So a product
-    that declares another type is not taken for S2, even if its structure
-    matches.
-    """
-    product_type = utils.SType.from_stac_discovery(group.attrs.get("stac_discovery"))
-    if product_type is not None and product_type not in (utils.SType.L1C, utils.SType.L2A):
+    adapter = TypeAdapter(Sentinel1Root | Sentinel2Root)
+    try:
+        model = adapter.validate_python(
+            GroupSpec.from_stored_metadata_json(read_documents(group)).model_dump()
+        )
+    except ValueError as e:
+        log.warning("Could not validate Sentinel-2 dataset", error=str(e))
         return False
 
+    return isinstance(model, Sentinel2Root)
+
+
+def _is_sentinel2_dataset_v3(group: zarr.Group) -> bool:
+    """Lightweight structural check for Zarr V3 Sentinel-2 stores.
+
+    ``Sentinel2Root`` (and its full-fidelity round-trip validation) is defined
+    against the Zarr V2 pydantic model only; there is no V3 counterpart yet.
+    Rather than guess at one, this checks the handful of root-level members
+    that already distinguish an S2 product from anything else we route on:
+    S2 has ``measurements``/``quality``/``conditions`` directly at the root,
+    with an S2-specific ``measurements/reflectance`` group underneath.
+    Sentinel-1, by contrast, nests those same three groups one level down
+    under arbitrary per-polarization product-id groups.
+    """
     if set(group.keys()) != {"measurements", "quality", "conditions"}:
         return False
 

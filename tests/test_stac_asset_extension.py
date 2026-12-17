@@ -183,43 +183,6 @@ def test_stype_from_cpm_product_type(product_type: str, expected: SType) -> None
     assert SType.from_datatree(tree_with(product_type)) is expected
 
 
-_S2_L2A_ID = "S2A_MSIL2A_20251008T100041_N0511_R122_T32TQM_20251008T122613"
-
-STAC_DISCOVERY_TYPES: list[tuple[str, object, SType | None]] = [
-    *(
-        (product_type, {"properties": {"product:type": product_type}}, expected)
-        for product_type, expected in CPM_PRODUCT_TYPES
-    ),
-    ("id only", {"id": _S2_L2A_ID}, SType.L2A),
-    ("id, empty properties", {"id": _S2_L2A_ID, "properties": {}}, SType.L2A),
-    (
-        "unknown product:type, then id",
-        {"id": _S2_L2A_ID, "properties": {"product:type": "mystery"}},
-        SType.L2A,
-    ),
-    (
-        "product:type before id",
-        {"id": _S2_L2A_ID, "properties": {"product:type": "S03OLCEFR"}},
-        SType.EFR,
-    ),
-    ("non-string values", {"id": 1, "properties": {"product:type": None}}, None),
-    ("properties not a mapping", {"id": "mystery", "properties": "S02MSIL1C"}, None),
-    ("no candidates", {}, None),
-    ("not a mapping", "S02MSIL1C", None),
-    ("absent", None, None),
-]
-
-
-@pytest.mark.parametrize(
-    ("stac", "expected"),
-    [(stac, expected) for _, stac, expected in STAC_DISCOVERY_TYPES],
-    ids=[name for name, _, _ in STAC_DISCOVERY_TYPES],
-)
-def test_stype_from_stac_discovery(stac: object, expected: SType | None) -> None:
-    """`product:type` decides when it names a type; the STAC id is the fallback."""
-    assert SType.from_stac_discovery(stac) is expected
-
-
 @pytest.mark.parametrize(
     ("product_type", "expected"),
     INVALID_CPM_PRODUCT_TYPES,
