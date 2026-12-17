@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.14.1 (2026-12-17)
+
+## What's Changed
+* ci: add code owners for the package source by @emmanuelmathot in https://github.com/EOPF-Explorer/data-model/pull/396
+* ci: make release candidates from the next branch by @emmanuelmathot in https://github.com/EOPF-Explorer/data-model/pull/398
+* ci(deps): bump googleapis/release-please-action from 5.0.0 to 5.0.1 in the actions group by @dependabot[bot] in https://github.com/EOPF-Explorer/data-model/pull/400
+
+
+**Full Changelog**: https://github.com/EOPF-Explorer/data-model/compare/v0.14.0...v0.14.1
+
 ## 0.14.0 (2026-12-15)
 
 ## What's Changed
