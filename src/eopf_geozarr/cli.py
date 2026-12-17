@@ -95,11 +95,9 @@ def setup_dask_cluster(enable_dask: bool, verbose: bool = False) -> "Client | No
 def _is_sentinel2_input(dt: xr.DataTree) -> bool:
     """Best-effort Sentinel-2 detection that never breaks the generic path.
 
-    ``is_sentinel2_dataset`` validates Zarr V2 stores against a full pydantic
-    model and Zarr V3 stores against a lighter structural check (see
-    ``_is_sentinel2_dataset_v3``); either path can still raise on unrelated
-    inputs, and any failure here simply means "not a recognised Sentinel-2
-    product", so fall back to the generic converter.
+    ``is_sentinel2_dataset`` checks the store's structure; it can still raise
+    on unrelated inputs, and any failure here simply means "not a recognised
+    Sentinel-2 product", so fall back to the generic converter.
     """
     try:
         return is_sentinel2_dataset(get_zarr_group(dt))
