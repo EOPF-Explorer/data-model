@@ -4,8 +4,8 @@ This package provides the ``geozarr`` engine for CPM's writer registry, plus
 an ``eopf convert-geozarr`` CLI command exposed through the ``eopf.cli``
 entry-point group.
 
-Importing :mod:`eopf_geozarr.cpm.writer` (or accessing ``GeoZarrWriter`` /
-``register`` here) requires the ``eopf`` package; install it with the
+Importing :mod:`eopf_geozarr.cpm.writer` (or accessing ``GeoZarrWriter``)
+requires the ``eopf`` package; install it with the
 ``eopf-geozarr[cpm]`` extra. :mod:`eopf_geozarr.cpm.routing` is importable
 without eopf-cpm.
 """
@@ -17,12 +17,12 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     import click
 
-    from eopf_geozarr.cpm.writer import GeoZarrWriter, register
+    from eopf_geozarr.cpm.writer import GeoZarrWriter
 
 #: Engine name used with ``write_datatree(..., engine=ENGINE_NAME)``.
 ENGINE_NAME = "geozarr"
 
-__all__ = ["ENGINE_NAME", "GeoZarrWriter", "get_cli_command", "register"]
+__all__ = ["ENGINE_NAME", "GeoZarrWriter", "get_cli_command"]
 
 
 def _import_writer() -> Any:
@@ -47,6 +47,6 @@ def get_cli_command() -> click.Command:
 
 
 def __getattr__(name: str) -> Any:
-    if name in {"GeoZarrWriter", "register"}:
+    if name in {"GeoZarrWriter"}:
         return getattr(_import_writer(), name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
