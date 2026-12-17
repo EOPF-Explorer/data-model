@@ -1998,7 +1998,7 @@
         "processing:level": "L1",
         "processing:lineage": "systematic",
         "processing:software": {
-          "EOPF_GEOZARR": "v0.13.2-28-gd39dc3e-dirty",
+          "EOPF_GEOZARR": "v0.13.2-125-gc9e9dc2-dirty",
           "PUG": "03.51"
         },
         "processing:version": "1.0.0",
@@ -2074,7 +2074,6 @@
           "members": {
             "latitude": {
               "attributes": {
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "latitude of tie points",
                 "scale_factor": 1e-06,
@@ -2132,7 +2131,6 @@
             },
             "longitude": {
               "attributes": {
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "longitude of tie points",
                 "scale_factor": 1e-06,
@@ -2433,7 +2431,6 @@
           "members": {
             "altitude": {
               "attributes": {
-                "dtype": "<i2",
                 "fill_value": -32768,
                 "long_name": "DEM corrected altitude",
                 "standard_name": "altitude",
@@ -2492,7 +2489,6 @@
               "attributes": {
                 "_FillValue": -1,
                 "coordinates": "latitude longitude",
-                "dtype": "<i2",
                 "fill_value": -1,
                 "long_name": "detector index for each pixel",
                 "short_name": "detector_index_image",
@@ -2550,7 +2546,6 @@
               "attributes": {
                 "_FillValue": -128,
                 "coordinates": "altitude latitude longitude time_stamp",
-                "dtype": "<i1",
                 "fill_value": -128,
                 "long_name": "resampling along-track frame offset",
                 "short_name": "frame_offset_image",
@@ -2603,7 +2598,6 @@
             },
             "latitude": {
               "attributes": {
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "DEM corrected latitude",
                 "scale_factor": 1e-06,
@@ -2661,7 +2655,6 @@
             },
             "longitude": {
               "attributes": {
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "DEM corrected longitude",
                 "scale_factor": 1e-06,
@@ -2778,7 +2771,6 @@
           "members": {
             "detectors": {
               "attributes": {
-                "dtype": "<u2",
                 "long_name": "instrument detectors"
               },
               "chunk_grid": {
@@ -3224,7 +3216,6 @@
             },
             "latitude": {
               "attributes": {
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "latitude of tie points",
                 "scale_factor": 1e-06,
@@ -3282,7 +3273,6 @@
             },
             "longitude": {
               "attributes": {
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "longitude of tie points",
                 "scale_factor": 1e-06,
@@ -3341,7 +3331,6 @@
             "pressure_level": {
               "attributes": {
                 "_FillValue": "AAAAAAAA+H8=",
-                "dtype": "<f4",
                 "long_name": "coordinates of the vertical temperature profile",
                 "units": "hPa"
               },
@@ -3555,7 +3544,6 @@
             },
             "wind_vector": {
               "attributes": {
-                "dtype": "<u1",
                 "long_name": "x and y dimensions of horizontal wind velocity vector"
               },
               "chunk_grid": {
@@ -3598,7 +3586,6 @@
           "members": {
             "altitude": {
               "attributes": {
-                "dtype": "<i2",
                 "fill_value": -32768,
                 "long_name": "altitude above reference ellipsoid for removed pixels",
                 "standard_name": "altitude",
@@ -3657,7 +3644,6 @@
               "attributes": {
                 "_FillValue": -1,
                 "coordinates": "latitude longitude",
-                "dtype": "<i2",
                 "fill_value": -1,
                 "long_name": "detector index for removed pixels",
                 "short_name": "detector_index_orphans",
@@ -3715,7 +3701,6 @@
               "attributes": {
                 "_FillValue": -128,
                 "coordinates": "altitude latitude longitude",
-                "dtype": "<i1",
                 "fill_value": -128,
                 "long_name": "resampling along-track frame offset",
                 "short_name": "frame_offset_orphans",
@@ -3768,7 +3753,6 @@
             },
             "latitude": {
               "attributes": {
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "DEM corrected latitude for removed pixels",
                 "scale_factor": 1e-06,
@@ -3826,7 +3810,6 @@
             },
             "longitude": {
               "attributes": {
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "DEM corrected longitude for removed pixels",
                 "scale_factor": 1e-06,
@@ -3884,7 +3867,6 @@
             },
             "nb_removed_pixels": {
               "attributes": {
-                "dtype": "<u2",
                 "long_name": "number of removed pixels per frame",
                 "short_name": "nb_removed_pixels"
               },
@@ -3934,7 +3916,6 @@
             },
             "removed_pixels": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "maximum removed pixels per line"
               },
               "chunk_grid": {
@@ -4106,7 +4087,6 @@
           "members": {
             "altitude": {
               "attributes": {
-                "dtype": "<i2",
                 "fill_value": -32768,
                 "long_name": "altitude above reference ellipsoid for removed pixels",
                 "standard_name": "altitude",
@@ -4163,7 +4143,6 @@
             },
             "latitude": {
               "attributes": {
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "DEM corrected latitude for removed pixels",
                 "scale_factor": 1e-06,
@@ -4221,7 +4200,6 @@
             },
             "longitude": {
               "attributes": {
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "DEM corrected longitude for removed pixels",
                 "scale_factor": 1e-06,
@@ -5539,7 +5517,6 @@
             },
             "removed_pixels": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "maximum removed pixels per line"
               },
               "chunk_grid": {
@@ -5585,7 +5562,6 @@
           "members": {
             "altitude": {
               "attributes": {
-                "dtype": "<i2",
                 "fill_value": -32768,
                 "long_name": "DEM corrected altitude",
                 "standard_name": "altitude",
@@ -5642,7 +5618,6 @@
             },
             "latitude": {
               "attributes": {
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "DEM corrected latitude",
                 "scale_factor": 1e-06,
@@ -5700,7 +5675,6 @@
             },
             "longitude": {
               "attributes": {
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "DEM corrected longitude",
                 "scale_factor": 1e-06,
@@ -7077,7 +7051,6 @@
           "members": {
             "altitude": {
               "attributes": {
-                "dtype": "<i2",
                 "fill_value": -32768,
                 "long_name": "DEM corrected altitude",
                 "standard_name": "altitude",
@@ -7134,7 +7107,6 @@
             },
             "latitude": {
               "attributes": {
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "DEM corrected latitude",
                 "scale_factor": 1e-06,
@@ -7192,7 +7164,6 @@
             },
             "longitude": {
               "attributes": {
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "DEM corrected longitude",
                 "scale_factor": 1e-06,
@@ -8569,7 +8540,6 @@
           "members": {
             "altitude": {
               "attributes": {
-                "dtype": "<i2",
                 "fill_value": -32768,
                 "long_name": "DEM corrected altitude",
                 "standard_name": "altitude",
@@ -8626,7 +8596,6 @@
             },
             "latitude": {
               "attributes": {
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "DEM corrected latitude",
                 "scale_factor": 1e-06,
@@ -8684,7 +8653,6 @@
             },
             "longitude": {
               "attributes": {
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "DEM corrected longitude",
                 "scale_factor": 1e-06,
@@ -10061,7 +10029,6 @@
           "members": {
             "altitude": {
               "attributes": {
-                "dtype": "<i2",
                 "fill_value": -32768,
                 "long_name": "DEM corrected altitude",
                 "standard_name": "altitude",
@@ -10118,7 +10085,6 @@
             },
             "latitude": {
               "attributes": {
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "DEM corrected latitude",
                 "scale_factor": 1e-06,
@@ -10176,7 +10142,6 @@
             },
             "longitude": {
               "attributes": {
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "DEM corrected longitude",
                 "scale_factor": 1e-06,
@@ -11557,7 +11522,6 @@
       "members": {
         "altitude": {
           "attributes": {
-            "dtype": "<i2",
             "fill_value": -32768,
             "long_name": "DEM corrected altitude",
             "standard_name": "altitude",
@@ -11614,7 +11578,6 @@
         },
         "latitude": {
           "attributes": {
-            "dtype": "<i4",
             "fill_value": -2147483648,
             "long_name": "DEM corrected latitude",
             "scale_factor": 1e-06,
@@ -11672,7 +11635,6 @@
         },
         "longitude": {
           "attributes": {
-            "dtype": "<i4",
             "fill_value": -2147483648,
             "long_name": "DEM corrected longitude",
             "scale_factor": 1e-06,
@@ -12909,7 +12871,6 @@
           "members": {
             "altitude": {
               "attributes": {
-                "dtype": "<i2",
                 "fill_value": -32768,
                 "long_name": "altitude above reference ellipsoid for removed pixels",
                 "standard_name": "altitude",
@@ -12966,7 +12927,6 @@
             },
             "latitude": {
               "attributes": {
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "DEM corrected latitude for removed pixels",
                 "scale_factor": 1e-06,
@@ -13024,7 +12984,6 @@
             },
             "longitude": {
               "attributes": {
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "DEM corrected longitude for removed pixels",
                 "scale_factor": 1e-06,
@@ -14259,7 +14218,6 @@
             "quality_flags": {
               "attributes": {
                 "coordinates": "latitude longitude",
-                "dtype": "<u4",
                 "flag_masks": [
                   2147483648,
                   1073741824,
@@ -14328,7 +14286,6 @@
             },
             "removed_pixels": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "maximum removed pixels per line"
               },
               "chunk_grid": {
@@ -14372,7 +14329,6 @@
         "quality_flags": {
           "attributes": {
             "coordinates": "latitude longitude",
-            "dtype": "<u4",
             "flag_masks": [
               2147483648,
               1073741824,

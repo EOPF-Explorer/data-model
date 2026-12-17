@@ -248,6 +248,7 @@ def setup_datatree_metadata_geozarr_spec_compliant(
             ds[var_name].attrs = utils.sanitize_array_attrs(
                 ds[var_name].attrs,
                 is_decoded_float=is_float,
+                dtype=ds[var_name].dtype,
             )
             if is_float:
                 ds[var_name].attrs["_FillValue"] = np.nan

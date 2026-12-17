@@ -937,7 +937,7 @@
         "processing:software": {
           "COMMON_PFSD": "3.0.0",
           "EOPF_CPM": "3.0.0",
-          "EOPF_GEOZARR": "v0.13.2-28-gd39dc3e-dirty",
+          "EOPF_GEOZARR": "v0.13.2-125-gc9e9dc2-dirty",
           "EOPF_MAPPING": "1.0.0",
           "EOPF_MODEL": "1.0.0",
           "PUG": "03.50",
@@ -1024,7 +1024,6 @@
             "biome": {
               "attributes": {
                 "coordinates": "latitude_in longitude_in",
-                "dtype": "<u1",
                 "flag_meanings": "open_ocean irrigated_cropland rainfed_cropland mosaic_cropland mosaic_vegetation broadleaved_evergreen_forest closed_broadleaved_deciduous_forrest open_broadleaved_deciduous_forest closed_needleleaved_forest open_needleleaved_forest mixed_forest mosaic_forest mosaic_grassland shrubland grassland sparse_vegetation freshwater_flooded_forest saltwater_flooded_forest flooded_vegetation artificial_surface bare_area_unknown bare_area_orthents bare_area_sand bare_area_calcids bare_area_cambids bare_area_orthels water snow_and_ice unfilled",
                 "flag_values": [
                   0,
@@ -1106,7 +1105,6 @@
             "elevation": {
               "attributes": {
                 "_FillValue": -32768,
-                "dtype": "<i2",
                 "fill_value": -32768,
                 "long_name": "surface elevation of detector FOV centre above reference ellipsoid",
                 "short_name": "elevation",
@@ -1283,7 +1281,6 @@
               "members": {
                 "biome": {
                   "attributes": {
-                    "dtype": "<u1",
                     "flag_meanings": "0",
                     "flag_values": 0,
                     "long_name": "ungridded globcover surface classification code",
@@ -1336,7 +1333,6 @@
                 "elevation": {
                   "attributes": {
                     "_FillValue": -32768,
-                    "dtype": "<i2",
                     "fill_value": -32768,
                     "long_name": "surface elevation of detector FOV centre above reference ellipsoid",
                     "short_name": "elevation_auxiliary_orphan",
@@ -1639,7 +1635,6 @@
           "members": {
             "columns": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "columns of meteo grid"
               },
               "chunk_grid": {
@@ -1679,7 +1674,6 @@
             "latitude": {
               "attributes": {
                 "_FillValue": "AAAAAAAA+H8=",
-                "dtype": "<f8",
                 "long_name": "latitude of detector FOV centre on the earth's surface",
                 "standard_name": "latitude",
                 "units": "degrees_north",
@@ -1736,7 +1730,6 @@
             "longitude": {
               "attributes": {
                 "_FillValue": "AAAAAAAA+H8=",
-                "dtype": "<f8",
                 "long_name": "longitude of detector FOV centre on the earth's surface",
                 "standard_name": "longitude",
                 "units": "degrees_east",
@@ -1792,7 +1785,6 @@
             },
             "rows": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "rows of meteo grid"
               },
               "chunk_grid": {
@@ -2337,7 +2329,6 @@
             },
             "columns": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "columns of meteo grid"
               },
               "chunk_grid": {
@@ -2557,7 +2548,6 @@
             "latitude": {
               "attributes": {
                 "_FillValue": "AAAAAAAA+H8=",
-                "dtype": "<f8",
                 "long_name": "latitude of detector FOV centre on the earth's surface",
                 "standard_name": "latitude",
                 "units": "degrees_north",
@@ -2614,7 +2604,6 @@
             "longitude": {
               "attributes": {
                 "_FillValue": "AAAAAAAA+H8=",
-                "dtype": "<f8",
                 "long_name": "longitude of detector FOV centre on the earth's surface",
                 "standard_name": "longitude",
                 "units": "degrees_east",
@@ -2732,7 +2721,6 @@
             "p_atmos": {
               "attributes": {
                 "axis": "Z",
-                "dtype": "<i2",
                 "long_name": "atmospheric pressure level coordinates",
                 "standard_name": "air_pressure",
                 "units": "hPa"
@@ -2773,7 +2761,6 @@
             },
             "rows": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "rows of meteo grid"
               },
               "chunk_grid": {
@@ -3976,7 +3963,6 @@
               "attributes": {
                 "_FillValue": 255,
                 "coordinates": "latitude_in longitude_in",
-                "dtype": "<u1",
                 "fill_value": 255,
                 "long_name": "gridded pixel detector number",
                 "short_name": "detector"
@@ -4031,7 +4017,6 @@
                 "detector": {
                   "attributes": {
                     "_FillValue": 255,
-                    "dtype": "<u1",
                     "fill_value": 255,
                     "long_name": "gridded pixel detector number",
                     "short_name": "detector_processing_orphan"
@@ -4083,7 +4068,6 @@
                 "pixel": {
                   "attributes": {
                     "_FillValue": 65535,
-                    "dtype": "<u2",
                     "fill_value": 65535,
                     "long_name": "gridded pixel number",
                     "short_name": "pixel_processing_orphan"
@@ -4138,7 +4122,6 @@
                 "scan": {
                   "attributes": {
                     "_FillValue": 65535,
-                    "dtype": "<u2",
                     "fill_value": 65535,
                     "long_name": "pixel scan number",
                     "short_name": "scan_processing_orphan"
@@ -4198,7 +4181,6 @@
               "attributes": {
                 "_FillValue": 65535,
                 "coordinates": "latitude_in longitude_in",
-                "dtype": "<u2",
                 "fill_value": 65535,
                 "long_name": "gridded pixel number",
                 "short_name": "pixel"
@@ -4254,7 +4236,6 @@
               "attributes": {
                 "_FillValue": 65535,
                 "coordinates": "latitude_in longitude_in",
-                "dtype": "<u2",
                 "fill_value": 65535,
                 "long_name": "pixel scan number",
                 "short_name": "scan"
@@ -4316,7 +4297,6 @@
             "nadir_first_scan_i": {
               "attributes": {
                 "_FillValue": 65535,
-                "dtype": "<u2",
                 "fill_value": 65535,
                 "long_name": "scan number of the first nadir scan contributing to each line",
                 "short_name": "nadir_first_scan_i",
@@ -4370,7 +4350,6 @@
             "nadir_last_scan_i": {
               "attributes": {
                 "_FillValue": 65535,
-                "dtype": "<u2",
                 "fill_value": 65535,
                 "long_name": "scan number of the last nadir scan contributing to each line",
                 "short_name": "nadir_last_scan_i",
@@ -4532,7 +4511,6 @@
             "oblique_first_scan_i": {
               "attributes": {
                 "_FillValue": 65535,
-                "dtype": "<u2",
                 "fill_value": 65535,
                 "long_name": "scan number of the first oblique scan contributing to each line",
                 "short_name": "oblique_first_scan_i",
@@ -4586,7 +4564,6 @@
             "oblique_last_scan_i": {
               "attributes": {
                 "_FillValue": 65535,
-                "dtype": "<u2",
                 "fill_value": 65535,
                 "long_name": "scan number of the last oblique scan contributing to each line",
                 "short_name": "oblique_last_scan_i",
@@ -4861,7 +4838,6 @@
           "members": {
             "columns": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "columns of image nadir view"
               },
               "chunk_grid": {
@@ -4901,7 +4877,6 @@
             "latitude": {
               "attributes": {
                 "add_offset": 0.0,
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "latitude of detector FOV centre on the earth's surface",
                 "scale_factor": 9.999999974752427e-07,
@@ -4960,7 +4935,6 @@
             "longitude": {
               "attributes": {
                 "add_offset": 0.0,
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "longitude of detector FOV centre on the earth's surface",
                 "scale_factor": 9.999999974752427e-07,
@@ -5075,7 +5049,6 @@
             },
             "rows": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "rows of image nadir view"
               },
               "chunk_grid": {
@@ -5115,7 +5088,6 @@
             "x": {
               "attributes": {
                 "add_offset": 0.0,
-                "dtype": "<i4",
                 "fill_value": -1000000,
                 "long_name": "geolocated x (across track) coordinate of detector FOV centre",
                 "scale_factor": 1.0,
@@ -5173,7 +5145,6 @@
             "y": {
               "attributes": {
                 "add_offset": 0.0,
-                "dtype": "<i4",
                 "fill_value": -5000000,
                 "long_name": "geolocated y (along track) coordinate of detector FOV centre",
                 "scale_factor": 1.0,
@@ -5237,7 +5208,6 @@
           "members": {
             "columns": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "columns of image nadir view"
               },
               "chunk_grid": {
@@ -5451,7 +5421,6 @@
             },
             "rows": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "rows of image nadir view"
               },
               "chunk_grid": {
@@ -5491,7 +5460,6 @@
             "x": {
               "attributes": {
                 "_FillValue": -1000000,
-                "dtype": "<i4",
                 "fill_value": -1000000,
                 "long_name": "geolocated x (across track) coordinate of detector FOV centre",
                 "units": "m",
@@ -5548,7 +5516,6 @@
             "y": {
               "attributes": {
                 "_FillValue": -5000000,
-                "dtype": "<i4",
                 "fill_value": -5000000,
                 "long_name": "geolocated y (along track) coordinate of detector FOV centre",
                 "units": "m",
@@ -5611,7 +5578,6 @@
           "members": {
             "columns": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "columns of image nadir view"
               },
               "chunk_grid": {
@@ -5825,7 +5791,6 @@
             },
             "rows": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "rows of image nadir view"
               },
               "chunk_grid": {
@@ -5865,7 +5830,6 @@
             "x": {
               "attributes": {
                 "_FillValue": -1000000,
-                "dtype": "<i4",
                 "fill_value": -1000000,
                 "long_name": "geolocated x (across track) coordinate of detector FOV centre",
                 "units": "m",
@@ -5922,7 +5886,6 @@
             "y": {
               "attributes": {
                 "_FillValue": -5000000,
-                "dtype": "<i4",
                 "fill_value": -5000000,
                 "long_name": "geolocated y (along track) coordinate of detector FOV centre",
                 "units": "m",
@@ -5985,7 +5948,6 @@
           "members": {
             "columns": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "columns of image nadir view"
               },
               "chunk_grid": {
@@ -6199,7 +6161,6 @@
             },
             "rows": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "rows of image nadir view"
               },
               "chunk_grid": {
@@ -6239,7 +6200,6 @@
             "x": {
               "attributes": {
                 "_FillValue": -1000000,
-                "dtype": "<i4",
                 "fill_value": -1000000,
                 "long_name": "geolocated x (across track) coordinate of detector FOV centre",
                 "units": "m",
@@ -6296,7 +6256,6 @@
             "y": {
               "attributes": {
                 "_FillValue": -5000000,
-                "dtype": "<i4",
                 "fill_value": -5000000,
                 "long_name": "geolocated y (along track) coordinate of detector FOV centre",
                 "units": "m",
@@ -6363,7 +6322,6 @@
       "members": {
         "cloud_in": {
           "attributes": {
-            "dtype": "<u2",
             "flag_masks": [
               1,
               2,
@@ -6435,7 +6393,6 @@
         },
         "confidence_in": {
           "attributes": {
-            "dtype": "<u2",
             "flag_masks": [
               1,
               2,
@@ -6508,7 +6465,6 @@
         "exception": {
           "attributes": {
             "coordinates": "latitude_in longitude_in",
-            "dtype": "<i2",
             "flag_masks": [
               1,
               2,
@@ -6992,7 +6948,6 @@
           "members": {
             "cloud_orphan_in": {
               "attributes": {
-                "dtype": "<u2",
                 "flag_masks": [
                   1,
                   2,
@@ -7064,7 +7019,6 @@
             },
             "confidence_orphan_in": {
               "attributes": {
-                "dtype": "<u2",
                 "flag_masks": [
                   1,
                   2,
@@ -7136,7 +7090,6 @@
             },
             "exception": {
               "attributes": {
-                "dtype": "<i2",
                 "flag_masks": [
                   1,
                   2,
@@ -7617,7 +7570,6 @@
             },
             "pointing_orphan_in": {
               "attributes": {
-                "dtype": "<u1",
                 "flag_masks": [
                   1,
                   2,
@@ -7682,7 +7634,6 @@
         },
         "pointing_in": {
           "attributes": {
-            "dtype": "<u1",
             "flag_masks": [
               1,
               2,

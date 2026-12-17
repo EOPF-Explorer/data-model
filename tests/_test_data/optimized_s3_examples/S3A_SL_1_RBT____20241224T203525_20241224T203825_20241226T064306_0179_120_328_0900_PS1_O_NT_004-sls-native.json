@@ -4973,7 +4973,7 @@
         "processing:software": {
           "COMMON_PFSD": "3.0.0",
           "EOPF_CPM": "3.0.0",
-          "EOPF_GEOZARR": "v0.13.2-28-gd39dc3e-dirty",
+          "EOPF_GEOZARR": "v0.13.2-125-gc9e9dc2-dirty",
           "EOPF_MAPPING": "1.0.0",
           "EOPF_MODEL": "1.0.0",
           "PUG": "03.50",
@@ -5121,7 +5121,6 @@
           "members": {
             "columns": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "columns of meteo grid"
               },
               "chunk_grid": {
@@ -5272,7 +5271,6 @@
             },
             "rows": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "rows of meteo grid"
               },
               "chunk_grid": {
@@ -5758,7 +5756,6 @@
           "members": {
             "columns": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "columns of fire channel oblique view"
               },
               "chunk_grid": {
@@ -5797,7 +5794,6 @@
             },
             "rows": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "rows of fire channel oblique view"
               },
               "chunk_grid": {
@@ -6183,7 +6179,6 @@
                   "members": {
                     "integrators": {
                       "attributes": {
-                        "dtype": "<i8",
                         "long_name": "number of integrators"
                       },
                       "chunk_grid": {
@@ -6602,7 +6597,6 @@
                     "s1_fee_oversampling_factor_an": {
                       "attributes": {
                         "_FillValue": -999,
-                        "dtype": "<i2",
                         "fill_value": -999,
                         "long_name": "oversampling factor used in detector reading",
                         "short_name": "s1_fee_oversampling_factor_an",
@@ -6976,7 +6970,6 @@
                   "members": {
                     "integrators": {
                       "attributes": {
-                        "dtype": "<i8",
                         "long_name": "number of integrators"
                       },
                       "chunk_grid": {
@@ -7395,7 +7388,6 @@
                     "s2_fee_oversampling_factor_an": {
                       "attributes": {
                         "_FillValue": -999,
-                        "dtype": "<i2",
                         "fill_value": -999,
                         "long_name": "oversampling factor used in detector reading",
                         "short_name": "s2_fee_oversampling_factor_an",
@@ -7769,7 +7761,6 @@
                   "members": {
                     "integrators": {
                       "attributes": {
-                        "dtype": "<i8",
                         "long_name": "number of integrators"
                       },
                       "chunk_grid": {
@@ -8188,7 +8179,6 @@
                     "s3_fee_oversampling_factor_an": {
                       "attributes": {
                         "_FillValue": -999,
-                        "dtype": "<i2",
                         "fill_value": -999,
                         "long_name": "oversampling factor used in detector reading",
                         "short_name": "s3_fee_oversampling_factor_an",
@@ -8562,7 +8552,6 @@
                   "members": {
                     "integrators": {
                       "attributes": {
-                        "dtype": "<i8",
                         "long_name": "number of integrators"
                       },
                       "chunk_grid": {
@@ -8981,7 +8970,6 @@
                     "s4_fee_oversampling_factor_an": {
                       "attributes": {
                         "_FillValue": -999,
-                        "dtype": "<i2",
                         "fill_value": -999,
                         "long_name": "oversampling factor used in detector reading",
                         "short_name": "s4_fee_oversampling_factor_an",
@@ -9461,7 +9449,6 @@
                   "members": {
                     "integrators": {
                       "attributes": {
-                        "dtype": "<i8",
                         "long_name": "number of integrators"
                       },
                       "chunk_grid": {
@@ -9880,7 +9867,6 @@
                     "s5_fee_oversampling_factor_an": {
                       "attributes": {
                         "_FillValue": -999,
-                        "dtype": "<i2",
                         "fill_value": -999,
                         "long_name": "oversampling factor used in detector reading",
                         "short_name": "s5_fee_oversampling_factor_an",
@@ -10360,7 +10346,6 @@
                   "members": {
                     "integrators": {
                       "attributes": {
-                        "dtype": "<i8",
                         "long_name": "number of integrators"
                       },
                       "chunk_grid": {
@@ -10779,7 +10764,6 @@
                     "s6_fee_oversampling_factor_an": {
                       "attributes": {
                         "_FillValue": -999,
-                        "dtype": "<i2",
                         "fill_value": -999,
                         "long_name": "oversampling factor used in detector reading",
                         "short_name": "s6_fee_oversampling_factor_an",
@@ -11266,7 +11250,6 @@
                   "members": {
                     "integrators": {
                       "attributes": {
-                        "dtype": "<i8",
                         "long_name": "number of integrators"
                       },
                       "chunk_grid": {
@@ -11685,7 +11668,6 @@
                     "s1_fee_oversampling_factor_ao": {
                       "attributes": {
                         "_FillValue": -999,
-                        "dtype": "<i2",
                         "fill_value": -999,
                         "long_name": "oversampling factor used in detector reading",
                         "short_name": "s1_fee_oversampling_factor_ao",
@@ -12059,7 +12041,6 @@
                   "members": {
                     "integrators": {
                       "attributes": {
-                        "dtype": "<i8",
                         "long_name": "number of integrators"
                       },
                       "chunk_grid": {
@@ -12478,7 +12459,6 @@
                     "s2_fee_oversampling_factor_ao": {
                       "attributes": {
                         "_FillValue": -999,
-                        "dtype": "<i2",
                         "fill_value": -999,
                         "long_name": "oversampling factor used in detector reading",
                         "short_name": "s2_fee_oversampling_factor_ao",
@@ -12852,7 +12832,6 @@
                   "members": {
                     "integrators": {
                       "attributes": {
-                        "dtype": "<i8",
                         "long_name": "number of integrators"
                       },
                       "chunk_grid": {
@@ -13271,7 +13250,6 @@
                     "s3_fee_oversampling_factor_ao": {
                       "attributes": {
                         "_FillValue": -999,
-                        "dtype": "<i2",
                         "fill_value": -999,
                         "long_name": "oversampling factor used in detector reading",
                         "short_name": "s3_fee_oversampling_factor_ao",
@@ -13645,7 +13623,6 @@
                   "members": {
                     "integrators": {
                       "attributes": {
-                        "dtype": "<i8",
                         "long_name": "number of integrators"
                       },
                       "chunk_grid": {
@@ -14064,7 +14041,6 @@
                     "s4_fee_oversampling_factor_ao": {
                       "attributes": {
                         "_FillValue": -999,
-                        "dtype": "<i2",
                         "fill_value": -999,
                         "long_name": "oversampling factor used in detector reading",
                         "short_name": "s4_fee_oversampling_factor_ao",
@@ -14544,7 +14520,6 @@
                   "members": {
                     "integrators": {
                       "attributes": {
-                        "dtype": "<i8",
                         "long_name": "number of integrators"
                       },
                       "chunk_grid": {
@@ -14963,7 +14938,6 @@
                     "s5_fee_oversampling_factor_ao": {
                       "attributes": {
                         "_FillValue": -999,
-                        "dtype": "<i2",
                         "fill_value": -999,
                         "long_name": "oversampling factor used in detector reading",
                         "short_name": "s5_fee_oversampling_factor_ao",
@@ -15443,7 +15417,6 @@
                   "members": {
                     "integrators": {
                       "attributes": {
-                        "dtype": "<i8",
                         "long_name": "number of integrators"
                       },
                       "chunk_grid": {
@@ -15862,7 +15835,6 @@
                     "s6_fee_oversampling_factor_ao": {
                       "attributes": {
                         "_FillValue": -999,
-                        "dtype": "<i2",
                         "fill_value": -999,
                         "long_name": "oversampling factor used in detector reading",
                         "short_name": "s6_fee_oversampling_factor_ao",
@@ -16349,7 +16321,6 @@
                   "members": {
                     "integrators": {
                       "attributes": {
-                        "dtype": "<i8",
                         "long_name": "number of integrators"
                       },
                       "chunk_grid": {
@@ -16768,7 +16739,6 @@
                     "s4_fee_oversampling_factor_bn": {
                       "attributes": {
                         "_FillValue": -999,
-                        "dtype": "<i2",
                         "fill_value": -999,
                         "long_name": "oversampling factor used in detector reading",
                         "short_name": "s4_fee_oversampling_factor_bn",
@@ -17248,7 +17218,6 @@
                   "members": {
                     "integrators": {
                       "attributes": {
-                        "dtype": "<i8",
                         "long_name": "number of integrators"
                       },
                       "chunk_grid": {
@@ -17667,7 +17636,6 @@
                     "s5_fee_oversampling_factor_bn": {
                       "attributes": {
                         "_FillValue": -999,
-                        "dtype": "<i2",
                         "fill_value": -999,
                         "long_name": "oversampling factor used in detector reading",
                         "short_name": "s5_fee_oversampling_factor_bn",
@@ -18147,7 +18115,6 @@
                   "members": {
                     "integrators": {
                       "attributes": {
-                        "dtype": "<i8",
                         "long_name": "number of integrators"
                       },
                       "chunk_grid": {
@@ -18566,7 +18533,6 @@
                     "s6_fee_oversampling_factor_bn": {
                       "attributes": {
                         "_FillValue": -999,
-                        "dtype": "<i2",
                         "fill_value": -999,
                         "long_name": "oversampling factor used in detector reading",
                         "short_name": "s6_fee_oversampling_factor_bn",
@@ -19053,7 +19019,6 @@
                   "members": {
                     "integrators": {
                       "attributes": {
-                        "dtype": "<i8",
                         "long_name": "number of integrators"
                       },
                       "chunk_grid": {
@@ -19472,7 +19437,6 @@
                     "s4_fee_oversampling_factor_bo": {
                       "attributes": {
                         "_FillValue": -999,
-                        "dtype": "<i2",
                         "fill_value": -999,
                         "long_name": "oversampling factor used in detector reading",
                         "short_name": "s4_fee_oversampling_factor_bo",
@@ -19952,7 +19916,6 @@
                   "members": {
                     "integrators": {
                       "attributes": {
-                        "dtype": "<i8",
                         "long_name": "number of integrators"
                       },
                       "chunk_grid": {
@@ -20371,7 +20334,6 @@
                     "s5_fee_oversampling_factor_bo": {
                       "attributes": {
                         "_FillValue": -999,
-                        "dtype": "<i2",
                         "fill_value": -999,
                         "long_name": "oversampling factor used in detector reading",
                         "short_name": "s5_fee_oversampling_factor_bo",
@@ -20851,7 +20813,6 @@
                   "members": {
                     "integrators": {
                       "attributes": {
-                        "dtype": "<i8",
                         "long_name": "number of integrators"
                       },
                       "chunk_grid": {
@@ -21270,7 +21231,6 @@
                     "s6_fee_oversampling_factor_bo": {
                       "attributes": {
                         "_FillValue": -999,
-                        "dtype": "<i2",
                         "fill_value": -999,
                         "long_name": "oversampling factor used in detector reading",
                         "short_name": "s6_fee_oversampling_factor_bo",
@@ -23045,7 +23005,6 @@
                     },
                     "integrators": {
                       "attributes": {
-                        "dtype": "<i8",
                         "long_name": "number of integrators"
                       },
                       "chunk_grid": {
@@ -24386,7 +24345,6 @@
                     },
                     "integrators": {
                       "attributes": {
-                        "dtype": "<i8",
                         "long_name": "number of integrators"
                       },
                       "chunk_grid": {
@@ -25727,7 +25685,6 @@
                     },
                     "integrators": {
                       "attributes": {
-                        "dtype": "<i8",
                         "long_name": "number of integrators"
                       },
                       "chunk_grid": {
@@ -25773,7 +25730,6 @@
                   "members": {
                     "integrators": {
                       "attributes": {
-                        "dtype": "<i8",
                         "long_name": "number of integrators"
                       },
                       "chunk_grid": {
@@ -26572,7 +26528,6 @@
                     "s7_fee_oversampling_factor_in": {
                       "attributes": {
                         "_FillValue": -999,
-                        "dtype": "<i2",
                         "fill_value": -999,
                         "long_name": "oversampling factor used in detector reading",
                         "short_name": "s7_fee_oversampling_factor_in",
@@ -27267,7 +27222,6 @@
                   "members": {
                     "integrators": {
                       "attributes": {
-                        "dtype": "<i8",
                         "long_name": "number of integrators"
                       },
                       "chunk_grid": {
@@ -28066,7 +28020,6 @@
                     "s8_fee_oversampling_factor_in": {
                       "attributes": {
                         "_FillValue": -999,
-                        "dtype": "<i2",
                         "fill_value": -999,
                         "long_name": "oversampling factor used in detector reading",
                         "short_name": "s8_fee_oversampling_factor_in",
@@ -28708,7 +28661,6 @@
                   "members": {
                     "integrators": {
                       "attributes": {
-                        "dtype": "<i8",
                         "long_name": "number of integrators"
                       },
                       "chunk_grid": {
@@ -29507,7 +29459,6 @@
                     "s9_fee_oversampling_factor_in": {
                       "attributes": {
                         "_FillValue": -999,
-                        "dtype": "<i2",
                         "fill_value": -999,
                         "long_name": "oversampling factor used in detector reading",
                         "short_name": "s9_fee_oversampling_factor_in",
@@ -31444,7 +31395,6 @@
                     },
                     "integrators": {
                       "attributes": {
-                        "dtype": "<i8",
                         "long_name": "number of integrators"
                       },
                       "chunk_grid": {
@@ -31490,7 +31440,6 @@
                   "members": {
                     "integrators": {
                       "attributes": {
-                        "dtype": "<i8",
                         "long_name": "number of integrators"
                       },
                       "chunk_grid": {
@@ -32289,7 +32238,6 @@
                     "s7_fee_oversampling_factor_io": {
                       "attributes": {
                         "_FillValue": -999,
-                        "dtype": "<i2",
                         "fill_value": -999,
                         "long_name": "oversampling factor used in detector reading",
                         "short_name": "s7_fee_oversampling_factor_io",
@@ -32984,7 +32932,6 @@
                   "members": {
                     "integrators": {
                       "attributes": {
-                        "dtype": "<i8",
                         "long_name": "number of integrators"
                       },
                       "chunk_grid": {
@@ -33783,7 +33730,6 @@
                     "s8_fee_oversampling_factor_io": {
                       "attributes": {
                         "_FillValue": -999,
-                        "dtype": "<i2",
                         "fill_value": -999,
                         "long_name": "oversampling factor used in detector reading",
                         "short_name": "s8_fee_oversampling_factor_io",
@@ -34425,7 +34371,6 @@
                   "members": {
                     "integrators": {
                       "attributes": {
-                        "dtype": "<i8",
                         "long_name": "number of integrators"
                       },
                       "chunk_grid": {
@@ -35224,7 +35169,6 @@
                     "s9_fee_oversampling_factor_io": {
                       "attributes": {
                         "_FillValue": -999,
-                        "dtype": "<i2",
                         "fill_value": -999,
                         "long_name": "oversampling factor used in detector reading",
                         "short_name": "s9_fee_oversampling_factor_io",
@@ -35931,7 +35875,6 @@
             },
             "columns": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "columns of meteo grid"
               },
               "chunk_grid": {
@@ -36324,7 +36267,6 @@
             "p_atmos": {
               "attributes": {
                 "axis": "Z",
-                "dtype": "<i2",
                 "long_name": "atmospheric pressure level coordinates",
                 "standard_name": "air_pressure",
                 "units": "hPa"
@@ -36365,7 +36307,6 @@
             },
             "rows": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "rows of meteo grid"
               },
               "chunk_grid": {
@@ -37571,7 +37512,6 @@
                   "attributes": {
                     "_FillValue": 255,
                     "coordinates": "latitude_an longitude_an",
-                    "dtype": "<u1",
                     "fill_value": 255,
                     "long_name": "gridded pixel detector number",
                     "short_name": "detector_an"
@@ -37626,7 +37566,6 @@
                     "detector": {
                       "attributes": {
                         "_FillValue": 255,
-                        "dtype": "<u1",
                         "fill_value": 255,
                         "long_name": "gridded pixel detector number",
                         "short_name": "detector_orphan_an"
@@ -37678,7 +37617,6 @@
                     "pixel": {
                       "attributes": {
                         "_FillValue": 65535,
-                        "dtype": "<u2",
                         "fill_value": 65535,
                         "long_name": "gridded pixel number",
                         "short_name": "pixel_orphan_an"
@@ -37733,7 +37671,6 @@
                     "scan": {
                       "attributes": {
                         "_FillValue": 65535,
-                        "dtype": "<u2",
                         "fill_value": 65535,
                         "long_name": "pixel scan number",
                         "short_name": "scan_orphan_an"
@@ -37793,7 +37730,6 @@
                   "attributes": {
                     "_FillValue": 65535,
                     "coordinates": "latitude_an longitude_an",
-                    "dtype": "<u2",
                     "fill_value": 65535,
                     "long_name": "gridded pixel number",
                     "short_name": "pixel_an"
@@ -37849,7 +37785,6 @@
                   "attributes": {
                     "_FillValue": 65535,
                     "coordinates": "latitude_an longitude_an",
-                    "dtype": "<u2",
                     "fill_value": 65535,
                     "long_name": "pixel scan number",
                     "short_name": "scan_an"
@@ -37912,7 +37847,6 @@
                   "attributes": {
                     "_FillValue": 255,
                     "coordinates": "latitude_ao longitude_ao",
-                    "dtype": "<u1",
                     "fill_value": 255,
                     "long_name": "gridded pixel detector number",
                     "short_name": "detector_ao"
@@ -37967,7 +37901,6 @@
                     "detector": {
                       "attributes": {
                         "_FillValue": 255,
-                        "dtype": "<u1",
                         "fill_value": 255,
                         "long_name": "gridded pixel detector number",
                         "short_name": "detector_orphan_ao"
@@ -38019,7 +37952,6 @@
                     "pixel": {
                       "attributes": {
                         "_FillValue": 65535,
-                        "dtype": "<u2",
                         "fill_value": 65535,
                         "long_name": "gridded pixel number",
                         "short_name": "pixel_orphan_ao"
@@ -38074,7 +38006,6 @@
                     "scan": {
                       "attributes": {
                         "_FillValue": 65535,
-                        "dtype": "<u2",
                         "fill_value": 65535,
                         "long_name": "pixel scan number",
                         "short_name": "scan_orphan_ao"
@@ -38134,7 +38065,6 @@
                   "attributes": {
                     "_FillValue": 65535,
                     "coordinates": "latitude_ao longitude_ao",
-                    "dtype": "<u2",
                     "fill_value": 65535,
                     "long_name": "gridded pixel number",
                     "short_name": "pixel_ao"
@@ -38190,7 +38120,6 @@
                   "attributes": {
                     "_FillValue": 65535,
                     "coordinates": "latitude_ao longitude_ao",
-                    "dtype": "<u2",
                     "fill_value": 65535,
                     "long_name": "pixel scan number",
                     "short_name": "scan_ao"
@@ -38253,7 +38182,6 @@
                   "attributes": {
                     "_FillValue": 255,
                     "coordinates": "latitude_bn longitude_bn",
-                    "dtype": "<u1",
                     "fill_value": 255,
                     "long_name": "gridded pixel detector number",
                     "short_name": "detector_bn"
@@ -38308,7 +38236,6 @@
                     "detector": {
                       "attributes": {
                         "_FillValue": 255,
-                        "dtype": "<u1",
                         "fill_value": 255,
                         "long_name": "gridded pixel detector number",
                         "short_name": "detector_orphan_bn"
@@ -38360,7 +38287,6 @@
                     "pixel": {
                       "attributes": {
                         "_FillValue": 65535,
-                        "dtype": "<u2",
                         "fill_value": 65535,
                         "long_name": "gridded pixel number",
                         "short_name": "pixel_orphan_bn"
@@ -38415,7 +38341,6 @@
                     "scan": {
                       "attributes": {
                         "_FillValue": 65535,
-                        "dtype": "<u2",
                         "fill_value": 65535,
                         "long_name": "pixel scan number",
                         "short_name": "scan_orphan_bn"
@@ -38475,7 +38400,6 @@
                   "attributes": {
                     "_FillValue": 65535,
                     "coordinates": "latitude_bn longitude_bn",
-                    "dtype": "<u2",
                     "fill_value": 65535,
                     "long_name": "gridded pixel number",
                     "short_name": "pixel_bn"
@@ -38531,7 +38455,6 @@
                   "attributes": {
                     "_FillValue": 65535,
                     "coordinates": "latitude_bn longitude_bn",
-                    "dtype": "<u2",
                     "fill_value": 65535,
                     "long_name": "pixel scan number",
                     "short_name": "scan_bn"
@@ -38594,7 +38517,6 @@
                   "attributes": {
                     "_FillValue": 255,
                     "coordinates": "latitude_bo longitude_bo",
-                    "dtype": "<u1",
                     "fill_value": 255,
                     "long_name": "gridded pixel detector number",
                     "short_name": "detector_bo"
@@ -38649,7 +38571,6 @@
                     "detector": {
                       "attributes": {
                         "_FillValue": 255,
-                        "dtype": "<u1",
                         "fill_value": 255,
                         "long_name": "gridded pixel detector number",
                         "short_name": "detector_orphan_bo"
@@ -38701,7 +38622,6 @@
                     "pixel": {
                       "attributes": {
                         "_FillValue": 65535,
-                        "dtype": "<u2",
                         "fill_value": 65535,
                         "long_name": "gridded pixel number",
                         "short_name": "pixel_orphan_bo"
@@ -38756,7 +38676,6 @@
                     "scan": {
                       "attributes": {
                         "_FillValue": 65535,
-                        "dtype": "<u2",
                         "fill_value": 65535,
                         "long_name": "pixel scan number",
                         "short_name": "scan_orphan_bo"
@@ -38816,7 +38735,6 @@
                   "attributes": {
                     "_FillValue": 65535,
                     "coordinates": "latitude_bo longitude_bo",
-                    "dtype": "<u2",
                     "fill_value": 65535,
                     "long_name": "gridded pixel number",
                     "short_name": "pixel_bo"
@@ -38872,7 +38790,6 @@
                   "attributes": {
                     "_FillValue": 65535,
                     "coordinates": "latitude_bo longitude_bo",
-                    "dtype": "<u2",
                     "fill_value": 65535,
                     "long_name": "pixel scan number",
                     "short_name": "scan_bo"
@@ -38935,7 +38852,6 @@
                   "attributes": {
                     "_FillValue": 255,
                     "coordinates": "latitude_fn longitude_fn",
-                    "dtype": "<u1",
                     "fill_value": 255,
                     "long_name": "gridded pixel detector number",
                     "short_name": "detector_fn"
@@ -38990,7 +38906,6 @@
                     "detector": {
                       "attributes": {
                         "_FillValue": 255,
-                        "dtype": "<u1",
                         "fill_value": 255,
                         "long_name": "gridded pixel detector number",
                         "short_name": "detector_orphan_fn"
@@ -39042,7 +38957,6 @@
                     "pixel": {
                       "attributes": {
                         "_FillValue": 65535,
-                        "dtype": "<u2",
                         "fill_value": 65535,
                         "long_name": "gridded pixel number",
                         "short_name": "pixel_orphan_fn"
@@ -39097,7 +39011,6 @@
                     "scan": {
                       "attributes": {
                         "_FillValue": 65535,
-                        "dtype": "<u2",
                         "fill_value": 65535,
                         "long_name": "pixel scan number",
                         "short_name": "scan_orphan_fn"
@@ -39157,7 +39070,6 @@
                   "attributes": {
                     "_FillValue": 65535,
                     "coordinates": "latitude_fn longitude_fn",
-                    "dtype": "<u2",
                     "fill_value": 65535,
                     "long_name": "gridded pixel number",
                     "short_name": "pixel_fn"
@@ -39213,7 +39125,6 @@
                   "attributes": {
                     "_FillValue": 65535,
                     "coordinates": "latitude_fn longitude_fn",
-                    "dtype": "<u2",
                     "fill_value": 65535,
                     "long_name": "pixel scan number",
                     "short_name": "scan_fn"
@@ -39276,7 +39187,6 @@
                   "attributes": {
                     "_FillValue": 255,
                     "coordinates": "latitude_fo longitude_fo",
-                    "dtype": "<u1",
                     "fill_value": 255,
                     "long_name": "gridded pixel detector number",
                     "short_name": "detector_fo"
@@ -39331,7 +39241,6 @@
                     "detector": {
                       "attributes": {
                         "_FillValue": 255,
-                        "dtype": "<u1",
                         "fill_value": 255,
                         "long_name": "gridded pixel detector number",
                         "short_name": "detector_orphan_fo"
@@ -39383,7 +39292,6 @@
                     "pixel": {
                       "attributes": {
                         "_FillValue": 65535,
-                        "dtype": "<u2",
                         "fill_value": 65535,
                         "long_name": "gridded pixel number",
                         "short_name": "pixel_orphan_fo"
@@ -39438,7 +39346,6 @@
                     "scan": {
                       "attributes": {
                         "_FillValue": 65535,
-                        "dtype": "<u2",
                         "fill_value": 65535,
                         "long_name": "pixel scan number",
                         "short_name": "scan_orphan_fo"
@@ -39498,7 +39405,6 @@
                   "attributes": {
                     "_FillValue": 65535,
                     "coordinates": "latitude_fo longitude_fo",
-                    "dtype": "<u2",
                     "fill_value": 65535,
                     "long_name": "gridded pixel number",
                     "short_name": "pixel_fo"
@@ -39554,7 +39460,6 @@
                   "attributes": {
                     "_FillValue": 65535,
                     "coordinates": "latitude_fo longitude_fo",
-                    "dtype": "<u2",
                     "fill_value": 65535,
                     "long_name": "pixel scan number",
                     "short_name": "scan_fo"
@@ -39617,7 +39522,6 @@
                   "attributes": {
                     "_FillValue": 255,
                     "coordinates": "latitude_in longitude_in",
-                    "dtype": "<u1",
                     "fill_value": 255,
                     "long_name": "gridded pixel detector number",
                     "short_name": "detector_in"
@@ -39672,7 +39576,6 @@
                     "detector": {
                       "attributes": {
                         "_FillValue": 255,
-                        "dtype": "<u1",
                         "fill_value": 255,
                         "long_name": "gridded pixel detector number",
                         "short_name": "detector_orphan_in"
@@ -39724,7 +39627,6 @@
                     "pixel": {
                       "attributes": {
                         "_FillValue": 65535,
-                        "dtype": "<u2",
                         "fill_value": 65535,
                         "long_name": "gridded pixel number",
                         "short_name": "pixel_orphan_in"
@@ -39779,7 +39681,6 @@
                     "scan": {
                       "attributes": {
                         "_FillValue": 65535,
-                        "dtype": "<u2",
                         "fill_value": 65535,
                         "long_name": "pixel scan number",
                         "short_name": "scan_orphan_in"
@@ -39839,7 +39740,6 @@
                   "attributes": {
                     "_FillValue": 65535,
                     "coordinates": "latitude_in longitude_in",
-                    "dtype": "<u2",
                     "fill_value": 65535,
                     "long_name": "gridded pixel number",
                     "short_name": "pixel_in"
@@ -39895,7 +39795,6 @@
                   "attributes": {
                     "_FillValue": 65535,
                     "coordinates": "latitude_in longitude_in",
-                    "dtype": "<u2",
                     "fill_value": 65535,
                     "long_name": "pixel scan number",
                     "short_name": "scan_in"
@@ -39958,7 +39857,6 @@
                   "attributes": {
                     "_FillValue": 255,
                     "coordinates": "latitude_io longitude_io",
-                    "dtype": "<u1",
                     "fill_value": 255,
                     "long_name": "gridded pixel detector number",
                     "short_name": "detector_io"
@@ -40013,7 +39911,6 @@
                     "detector": {
                       "attributes": {
                         "_FillValue": 255,
-                        "dtype": "<u1",
                         "fill_value": 255,
                         "long_name": "gridded pixel detector number",
                         "short_name": "detector_orphan_io"
@@ -40065,7 +39962,6 @@
                     "pixel": {
                       "attributes": {
                         "_FillValue": 65535,
-                        "dtype": "<u2",
                         "fill_value": 65535,
                         "long_name": "gridded pixel number",
                         "short_name": "pixel_orphan_io"
@@ -40120,7 +40016,6 @@
                     "scan": {
                       "attributes": {
                         "_FillValue": 65535,
-                        "dtype": "<u2",
                         "fill_value": 65535,
                         "long_name": "pixel scan number",
                         "short_name": "scan_orphan_io"
@@ -40180,7 +40075,6 @@
                   "attributes": {
                     "_FillValue": 65535,
                     "coordinates": "latitude_io longitude_io",
-                    "dtype": "<u2",
                     "fill_value": 65535,
                     "long_name": "gridded pixel number",
                     "short_name": "pixel_io"
@@ -40236,7 +40130,6 @@
                   "attributes": {
                     "_FillValue": 65535,
                     "coordinates": "latitude_io longitude_io",
-                    "dtype": "<u2",
                     "fill_value": 65535,
                     "long_name": "pixel scan number",
                     "short_name": "scan_io"
@@ -40302,7 +40195,6 @@
             "nadir_first_scan_a": {
               "attributes": {
                 "_FillValue": 65535,
-                "dtype": "<u2",
                 "fill_value": 65535,
                 "long_name": "scan number of the first nadir scan contributing to each line",
                 "short_name": "nadir_first_scan_a",
@@ -40356,7 +40248,6 @@
             "nadir_last_scan_a": {
               "attributes": {
                 "_FillValue": 65535,
-                "dtype": "<u2",
                 "fill_value": 65535,
                 "long_name": "scan number of the last nadir scan contributing to each line",
                 "short_name": "nadir_last_scan_a",
@@ -40518,7 +40409,6 @@
             "oblique_first_scan_a": {
               "attributes": {
                 "_FillValue": 65535,
-                "dtype": "<u2",
                 "fill_value": 65535,
                 "long_name": "scan number of the first oblique scan contributing to each line",
                 "short_name": "oblique_first_scan_a",
@@ -40572,7 +40462,6 @@
             "oblique_last_scan_a": {
               "attributes": {
                 "_FillValue": 65535,
-                "dtype": "<u2",
                 "fill_value": 65535,
                 "long_name": "scan number of the last oblique scan contributing to each line",
                 "short_name": "oblique_last_scan_a",
@@ -40741,7 +40630,6 @@
             "nadir_first_scan_b": {
               "attributes": {
                 "_FillValue": 65535,
-                "dtype": "<u2",
                 "fill_value": 65535,
                 "long_name": "scan number of the first nadir scan contributing to each line",
                 "short_name": "nadir_first_scan_b",
@@ -40795,7 +40683,6 @@
             "nadir_last_scan_b": {
               "attributes": {
                 "_FillValue": 65535,
-                "dtype": "<u2",
                 "fill_value": 65535,
                 "long_name": "scan number of the last nadir scan contributing to each line",
                 "short_name": "nadir_last_scan_b",
@@ -40957,7 +40844,6 @@
             "oblique_first_scan_b": {
               "attributes": {
                 "_FillValue": 65535,
-                "dtype": "<u2",
                 "fill_value": 65535,
                 "long_name": "scan number of the first oblique scan contributing to each line",
                 "short_name": "oblique_first_scan_b",
@@ -41011,7 +40897,6 @@
             "oblique_last_scan_b": {
               "attributes": {
                 "_FillValue": 65535,
-                "dtype": "<u2",
                 "fill_value": 65535,
                 "long_name": "scan number of the last oblique scan contributing to each line",
                 "short_name": "oblique_last_scan_b",
@@ -41180,7 +41065,6 @@
             "nadir_first_scan_i": {
               "attributes": {
                 "_FillValue": 65535,
-                "dtype": "<u2",
                 "fill_value": 65535,
                 "long_name": "scan number of the first nadir scan contributing to each line",
                 "short_name": "nadir_first_scan_i",
@@ -41234,7 +41118,6 @@
             "nadir_last_scan_i": {
               "attributes": {
                 "_FillValue": 65535,
-                "dtype": "<u2",
                 "fill_value": 65535,
                 "long_name": "scan number of the last nadir scan contributing to each line",
                 "short_name": "nadir_last_scan_i",
@@ -41396,7 +41279,6 @@
             "oblique_first_scan_i": {
               "attributes": {
                 "_FillValue": 65535,
-                "dtype": "<u2",
                 "fill_value": 65535,
                 "long_name": "scan number of the first oblique scan contributing to each line",
                 "short_name": "oblique_first_scan_i",
@@ -41450,7 +41332,6 @@
             "oblique_last_scan_i": {
               "attributes": {
                 "_FillValue": 65535,
-                "dtype": "<u2",
                 "fill_value": 65535,
                 "long_name": "scan number of the last oblique scan contributing to each line",
                 "short_name": "oblique_last_scan_i",
@@ -41618,7 +41499,6 @@
           "members": {
             "integrators": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "number of integrators"
               },
               "chunk_grid": {
@@ -43661,7 +43541,6 @@
             },
             "swir_detectors": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "number of swir detectors"
               },
               "chunk_grid": {
@@ -43700,7 +43579,6 @@
             },
             "visible_detectors": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "number of visible detectors"
               },
               "chunk_grid": {
@@ -43753,7 +43631,6 @@
           "members": {
             "columns": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "columns of stripe a nadir view"
               },
               "chunk_grid": {
@@ -43794,7 +43671,6 @@
               "attributes": {
                 "_FillValue": -32768,
                 "coordinates": "latitude longitude x y",
-                "dtype": "<i2",
                 "fill_value": -32768,
                 "long_name": "surface elevation of detector FOV centre above reference ellipsoid",
                 "short_name": "elevation",
@@ -43853,7 +43729,6 @@
             "latitude": {
               "attributes": {
                 "add_offset": 0.0,
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "latitude of detector FOV centre on the earth's surface",
                 "scale_factor": 1e-06,
@@ -43912,7 +43787,6 @@
             "longitude": {
               "attributes": {
                 "add_offset": 0.0,
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "longitude of detector FOV centre on the earth's surface",
                 "scale_factor": 1e-06,
@@ -43973,7 +43847,6 @@
               "members": {
                 "columns": {
                   "attributes": {
-                    "dtype": "<i8",
                     "long_name": "columns of stripe a nadir view"
                   },
                   "chunk_grid": {
@@ -44013,7 +43886,6 @@
                 "elevation_an": {
                   "attributes": {
                     "_FillValue": -32768,
-                    "dtype": "<i2",
                     "fill_value": -32768,
                     "long_name": "surface elevation of detector FOV centre above reference ellipsoid",
                     "short_name": "elevation_an",
@@ -44189,7 +44061,6 @@
                 },
                 "rows": {
                   "attributes": {
-                    "dtype": "<i8",
                     "long_name": "rows of stripe a nadir view"
                   },
                   "chunk_grid": {
@@ -44571,7 +44442,6 @@
                 "x_an": {
                   "attributes": {
                     "_FillValue": -1000000,
-                    "dtype": "<i4",
                     "fill_value": -1000000,
                     "long_name": "geolocated x (across track) coordinate of detector FOV centre",
                     "short_name": "x_an",
@@ -44629,7 +44499,6 @@
                 "y_an": {
                   "attributes": {
                     "_FillValue": -5000000,
-                    "dtype": "<i4",
                     "fill_value": -5000000,
                     "long_name": "geolocated y (along track) coordinate of detector FOV centre",
                     "short_name": "y_an",
@@ -44690,7 +44559,6 @@
             },
             "rows": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "rows of stripe a nadir view"
               },
               "chunk_grid": {
@@ -45132,7 +45000,6 @@
             "x": {
               "attributes": {
                 "add_offset": 0.0,
-                "dtype": "<i4",
                 "fill_value": -1000000,
                 "long_name": "geolocated x (across track) coordinate of detector FOV centre",
                 "scale_factor": 1.0,
@@ -45190,7 +45057,6 @@
             "y": {
               "attributes": {
                 "add_offset": 0.0,
-                "dtype": "<i4",
                 "fill_value": -5000000,
                 "long_name": "geolocated y (along track) coordinate of detector FOV centre",
                 "scale_factor": 1.0,
@@ -45254,7 +45120,6 @@
           "members": {
             "columns": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "columns of stripe a oblique view"
               },
               "chunk_grid": {
@@ -45295,7 +45160,6 @@
               "attributes": {
                 "_FillValue": -32768,
                 "coordinates": "latitude longitude x y",
-                "dtype": "<i2",
                 "fill_value": -32768,
                 "long_name": "surface elevation of detector FOV centre above reference ellipsoid",
                 "short_name": "elevation_aoblique",
@@ -45354,7 +45218,6 @@
             "latitude": {
               "attributes": {
                 "add_offset": 0.0,
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "latitude of detector FOV centre on the earth's surface",
                 "scale_factor": 1e-06,
@@ -45413,7 +45276,6 @@
             "longitude": {
               "attributes": {
                 "add_offset": 0.0,
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "longitude of detector FOV centre on the earth's surface",
                 "scale_factor": 1e-06,
@@ -45474,7 +45336,6 @@
               "members": {
                 "columns": {
                   "attributes": {
-                    "dtype": "<i8",
                     "long_name": "columns of stripe a oblique view"
                   },
                   "chunk_grid": {
@@ -45514,7 +45375,6 @@
                 "elevation_ao": {
                   "attributes": {
                     "_FillValue": -32768,
-                    "dtype": "<i2",
                     "fill_value": -32768,
                     "long_name": "surface elevation of detector FOV centre above reference ellipsoid",
                     "short_name": "elevation_ao",
@@ -45690,7 +45550,6 @@
                 },
                 "rows": {
                   "attributes": {
-                    "dtype": "<i8",
                     "long_name": "rows of stripe a oblique view"
                   },
                   "chunk_grid": {
@@ -46072,7 +45931,6 @@
                 "x_ao": {
                   "attributes": {
                     "_FillValue": -1000000,
-                    "dtype": "<i4",
                     "fill_value": -1000000,
                     "long_name": "geolocated x (across track) coordinate of detector FOV centre",
                     "short_name": "x_ao",
@@ -46130,7 +45988,6 @@
                 "y_ao": {
                   "attributes": {
                     "_FillValue": -5000000,
-                    "dtype": "<i4",
                     "fill_value": -5000000,
                     "long_name": "geolocated y (along track) coordinate of detector FOV centre",
                     "short_name": "y_ao",
@@ -46191,7 +46048,6 @@
             },
             "rows": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "rows of stripe a oblique view"
               },
               "chunk_grid": {
@@ -46579,7 +46435,6 @@
             "x": {
               "attributes": {
                 "add_offset": 0.0,
-                "dtype": "<i4",
                 "fill_value": -1000000,
                 "long_name": "geolocated x (across track) coordinate of detector FOV centre",
                 "scale_factor": 1.0,
@@ -46637,7 +46492,6 @@
             "y": {
               "attributes": {
                 "add_offset": 0.0,
-                "dtype": "<i4",
                 "fill_value": -5000000,
                 "long_name": "geolocated y (along track) coordinate of detector FOV centre",
                 "scale_factor": 1.0,
@@ -46701,7 +46555,6 @@
           "members": {
             "columns": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "columns of stripe b nadir view"
               },
               "chunk_grid": {
@@ -46742,7 +46595,6 @@
               "attributes": {
                 "_FillValue": -32768,
                 "coordinates": "latitude longitude x y",
-                "dtype": "<i2",
                 "fill_value": -32768,
                 "long_name": "surface elevation of detector FOV centre above reference ellipsoid",
                 "short_name": "elevation_bnadir",
@@ -46801,7 +46653,6 @@
             "latitude": {
               "attributes": {
                 "add_offset": 0.0,
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "latitude of detector FOV centre on the earth's surface",
                 "scale_factor": 1e-06,
@@ -46860,7 +46711,6 @@
             "longitude": {
               "attributes": {
                 "add_offset": 0.0,
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "longitude of detector FOV centre on the earth's surface",
                 "scale_factor": 1e-06,
@@ -46921,7 +46771,6 @@
               "members": {
                 "columns": {
                   "attributes": {
-                    "dtype": "<i8",
                     "long_name": "columns of stripe b nadir view"
                   },
                   "chunk_grid": {
@@ -46961,7 +46810,6 @@
                 "elevation_bn": {
                   "attributes": {
                     "_FillValue": -32768,
-                    "dtype": "<i2",
                     "fill_value": -32768,
                     "long_name": "surface elevation of detector FOV centre above reference ellipsoid",
                     "short_name": "elevation_bn",
@@ -47137,7 +46985,6 @@
                 },
                 "rows": {
                   "attributes": {
-                    "dtype": "<i8",
                     "long_name": "rows of stripe b nadir view"
                   },
                   "chunk_grid": {
@@ -47348,7 +47195,6 @@
                 "x_bn": {
                   "attributes": {
                     "_FillValue": -1000000,
-                    "dtype": "<i4",
                     "fill_value": -1000000,
                     "long_name": "geolocated x (across track) coordinate of detector FOV centre",
                     "short_name": "x_bn",
@@ -47406,7 +47252,6 @@
                 "y_bn": {
                   "attributes": {
                     "_FillValue": -5000000,
-                    "dtype": "<i4",
                     "fill_value": -5000000,
                     "long_name": "geolocated y (along track) coordinate of detector FOV centre",
                     "short_name": "y_bn",
@@ -47467,7 +47312,6 @@
             },
             "rows": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "rows of stripe b nadir view"
               },
               "chunk_grid": {
@@ -47735,7 +47579,6 @@
             "x": {
               "attributes": {
                 "add_offset": 0.0,
-                "dtype": "<i4",
                 "fill_value": -1000000,
                 "long_name": "geolocated x (across track) coordinate of detector FOV centre",
                 "scale_factor": 1.0,
@@ -47793,7 +47636,6 @@
             "y": {
               "attributes": {
                 "add_offset": 0.0,
-                "dtype": "<i4",
                 "fill_value": -5000000,
                 "long_name": "geolocated y (along track) coordinate of detector FOV centre",
                 "scale_factor": 1.0,
@@ -47857,7 +47699,6 @@
           "members": {
             "columns": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "columns of stripe b oblique view"
               },
               "chunk_grid": {
@@ -47898,7 +47739,6 @@
               "attributes": {
                 "_FillValue": -32768,
                 "coordinates": "latitude longitude x y",
-                "dtype": "<i2",
                 "fill_value": -32768,
                 "long_name": "surface elevation of detector FOV centre above reference ellipsoid",
                 "short_name": "elevation_boblique",
@@ -47957,7 +47797,6 @@
             "latitude": {
               "attributes": {
                 "add_offset": 0.0,
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "latitude of detector FOV centre on the earth's surface",
                 "scale_factor": 1e-06,
@@ -48016,7 +47855,6 @@
             "longitude": {
               "attributes": {
                 "add_offset": 0.0,
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "longitude of detector FOV centre on the earth's surface",
                 "scale_factor": 1e-06,
@@ -48077,7 +47915,6 @@
               "members": {
                 "columns": {
                   "attributes": {
-                    "dtype": "<i8",
                     "long_name": "columns of stripe b oblique view"
                   },
                   "chunk_grid": {
@@ -48117,7 +47954,6 @@
                 "elevation_bo": {
                   "attributes": {
                     "_FillValue": -32768,
-                    "dtype": "<i2",
                     "fill_value": -32768,
                     "long_name": "surface elevation of detector FOV centre above reference ellipsoid",
                     "short_name": "elevation_bo",
@@ -48293,7 +48129,6 @@
                 },
                 "rows": {
                   "attributes": {
-                    "dtype": "<i8",
                     "long_name": "rows of stripe b oblique view"
                   },
                   "chunk_grid": {
@@ -48504,7 +48339,6 @@
                 "x_bo": {
                   "attributes": {
                     "_FillValue": -1000000,
-                    "dtype": "<i4",
                     "fill_value": -1000000,
                     "long_name": "geolocated x (across track) coordinate of detector FOV centre",
                     "short_name": "x_bo",
@@ -48562,7 +48396,6 @@
                 "y_bo": {
                   "attributes": {
                     "_FillValue": -5000000,
-                    "dtype": "<i4",
                     "fill_value": -5000000,
                     "long_name": "geolocated y (along track) coordinate of detector FOV centre",
                     "short_name": "y_bo",
@@ -48623,7 +48456,6 @@
             },
             "rows": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "rows of stripe b oblique view"
               },
               "chunk_grid": {
@@ -48837,7 +48669,6 @@
             "x": {
               "attributes": {
                 "add_offset": 0.0,
-                "dtype": "<i4",
                 "fill_value": -1000000,
                 "long_name": "geolocated x (across track) coordinate of detector FOV centre",
                 "scale_factor": 1.0,
@@ -48895,7 +48726,6 @@
             "y": {
               "attributes": {
                 "add_offset": 0.0,
-                "dtype": "<i4",
                 "fill_value": -5000000,
                 "long_name": "geolocated y (along track) coordinate of detector FOV centre",
                 "scale_factor": 1.0,
@@ -48959,7 +48789,6 @@
           "members": {
             "columns": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "columns of fire channel nadir view"
               },
               "chunk_grid": {
@@ -49000,7 +48829,6 @@
               "attributes": {
                 "_FillValue": -32768,
                 "coordinates": "latitude longitude x y",
-                "dtype": "<i2",
                 "fill_value": -32768,
                 "long_name": "surface elevation of detector FOV centre above reference ellipsoid",
                 "short_name": "elevation_fnadir",
@@ -49117,7 +48945,6 @@
             "latitude": {
               "attributes": {
                 "add_offset": 0.0,
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "latitude of detector FOV centre on the earth's surface",
                 "scale_factor": 1e-06,
@@ -49176,7 +49003,6 @@
             "longitude": {
               "attributes": {
                 "add_offset": 0.0,
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "longitude of detector FOV centre on the earth's surface",
                 "scale_factor": 1e-06,
@@ -49237,7 +49063,6 @@
               "members": {
                 "columns": {
                   "attributes": {
-                    "dtype": "<i8",
                     "long_name": "columns of fire channel nadir view"
                   },
                   "chunk_grid": {
@@ -49277,7 +49102,6 @@
                 "elevation_fn": {
                   "attributes": {
                     "_FillValue": -32768,
-                    "dtype": "<i2",
                     "fill_value": -32768,
                     "long_name": "surface elevation of detector FOV centre above reference ellipsoid",
                     "short_name": "elevation_fn",
@@ -49510,7 +49334,6 @@
                 },
                 "rows": {
                   "attributes": {
-                    "dtype": "<i8",
                     "long_name": "rows of fire channel nadir view"
                   },
                   "chunk_grid": {
@@ -49550,7 +49373,6 @@
                 "x_fn": {
                   "attributes": {
                     "_FillValue": -1000000,
-                    "dtype": "<i4",
                     "fill_value": -1000000,
                     "long_name": "geolocated x (across track) coordinate of detector FOV centre",
                     "short_name": "x_fn",
@@ -49608,7 +49430,6 @@
                 "y_fn": {
                   "attributes": {
                     "_FillValue": -5000000,
-                    "dtype": "<i4",
                     "fill_value": -5000000,
                     "long_name": "geolocated y (along track) coordinate of detector FOV centre",
                     "short_name": "y_fn",
@@ -49669,7 +49490,6 @@
             },
             "rows": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "rows of fire channel nadir view"
               },
               "chunk_grid": {
@@ -49709,7 +49529,6 @@
             "x": {
               "attributes": {
                 "add_offset": 0.0,
-                "dtype": "<i4",
                 "fill_value": -1000000,
                 "long_name": "geolocated x (across track) coordinate of detector FOV centre",
                 "scale_factor": 1.0,
@@ -49767,7 +49586,6 @@
             "y": {
               "attributes": {
                 "add_offset": 0.0,
-                "dtype": "<i4",
                 "fill_value": -5000000,
                 "long_name": "geolocated y (along track) coordinate of detector FOV centre",
                 "scale_factor": 1.0,
@@ -49831,7 +49649,6 @@
           "members": {
             "columns": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "columns of fire channel oblique view"
               },
               "chunk_grid": {
@@ -49872,7 +49689,6 @@
               "attributes": {
                 "_FillValue": -32768,
                 "coordinates": "latitude longitude x y",
-                "dtype": "<i2",
                 "fill_value": -32768,
                 "long_name": "surface elevation of detector FOV centre above reference ellipsoid",
                 "short_name": "elevation_foblique",
@@ -49989,7 +49805,6 @@
             "latitude": {
               "attributes": {
                 "add_offset": 0.0,
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "latitude of detector FOV centre on the earth's surface",
                 "scale_factor": 1e-06,
@@ -50048,7 +49863,6 @@
             "longitude": {
               "attributes": {
                 "add_offset": 0.0,
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "longitude of detector FOV centre on the earth's surface",
                 "scale_factor": 1e-06,
@@ -50109,7 +49923,6 @@
               "members": {
                 "columns": {
                   "attributes": {
-                    "dtype": "<i8",
                     "long_name": "columns of fire channel oblique view"
                   },
                   "chunk_grid": {
@@ -50149,7 +49962,6 @@
                 "elevation_fo": {
                   "attributes": {
                     "_FillValue": -32768,
-                    "dtype": "<i2",
                     "fill_value": -32768,
                     "long_name": "surface elevation of detector FOV centre above reference ellipsoid",
                     "short_name": "elevation_fo",
@@ -50383,7 +50195,6 @@
                 "x_fo": {
                   "attributes": {
                     "_FillValue": -1000000,
-                    "dtype": "<i4",
                     "fill_value": -1000000,
                     "long_name": "geolocated x (across track) coordinate of detector FOV centre",
                     "short_name": "x_fo",
@@ -50441,7 +50252,6 @@
                 "y_fo": {
                   "attributes": {
                     "_FillValue": -5000000,
-                    "dtype": "<i4",
                     "fill_value": -5000000,
                     "long_name": "geolocated y (along track) coordinate of detector FOV centre",
                     "short_name": "y_fo",
@@ -50503,7 +50313,6 @@
             "x": {
               "attributes": {
                 "add_offset": 0.0,
-                "dtype": "<i4",
                 "fill_value": -1000000,
                 "long_name": "geolocated x (across track) coordinate of detector FOV centre",
                 "scale_factor": 1.0,
@@ -50561,7 +50370,6 @@
             "y": {
               "attributes": {
                 "add_offset": 0.0,
-                "dtype": "<i4",
                 "fill_value": -5000000,
                 "long_name": "geolocated y (along track) coordinate of detector FOV centre",
                 "scale_factor": 1.0,
@@ -50625,7 +50433,6 @@
           "members": {
             "columns": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "columns of image nadir view"
               },
               "chunk_grid": {
@@ -50666,7 +50473,6 @@
               "attributes": {
                 "_FillValue": -32768,
                 "coordinates": "latitude longitude x y",
-                "dtype": "<i2",
                 "fill_value": -32768,
                 "long_name": "surface elevation of detector FOV centre above reference ellipsoid",
                 "short_name": "elevation_inadir",
@@ -50783,7 +50589,6 @@
             "latitude": {
               "attributes": {
                 "add_offset": 0.0,
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "latitude of detector FOV centre on the earth's surface",
                 "scale_factor": 1e-06,
@@ -50842,7 +50647,6 @@
             "longitude": {
               "attributes": {
                 "add_offset": 0.0,
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "longitude of detector FOV centre on the earth's surface",
                 "scale_factor": 1e-06,
@@ -50903,7 +50707,6 @@
               "members": {
                 "columns": {
                   "attributes": {
-                    "dtype": "<i8",
                     "long_name": "columns of image nadir view"
                   },
                   "chunk_grid": {
@@ -50943,7 +50746,6 @@
                 "elevation_in": {
                   "attributes": {
                     "_FillValue": -32768,
-                    "dtype": "<i2",
                     "fill_value": -32768,
                     "long_name": "surface elevation of detector FOV centre above reference ellipsoid",
                     "short_name": "elevation_in",
@@ -51176,7 +50978,6 @@
                 },
                 "rows": {
                   "attributes": {
-                    "dtype": "<i8",
                     "long_name": "rows of image nadir view"
                   },
                   "chunk_grid": {
@@ -51387,7 +51188,6 @@
                 "x_in": {
                   "attributes": {
                     "_FillValue": -1000000,
-                    "dtype": "<i4",
                     "fill_value": -1000000,
                     "long_name": "geolocated x (across track) coordinate of detector FOV centre",
                     "short_name": "x_in",
@@ -51445,7 +51245,6 @@
                 "y_in": {
                   "attributes": {
                     "_FillValue": -5000000,
-                    "dtype": "<i4",
                     "fill_value": -5000000,
                     "long_name": "geolocated y (along track) coordinate of detector FOV centre",
                     "short_name": "y_in",
@@ -51506,7 +51305,6 @@
             },
             "rows": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "rows of image nadir view"
               },
               "chunk_grid": {
@@ -51774,7 +51572,6 @@
             "x": {
               "attributes": {
                 "add_offset": 0.0,
-                "dtype": "<i4",
                 "fill_value": -1000000,
                 "long_name": "geolocated x (across track) coordinate of detector FOV centre",
                 "scale_factor": 1.0,
@@ -51832,7 +51629,6 @@
             "y": {
               "attributes": {
                 "add_offset": 0.0,
-                "dtype": "<i4",
                 "fill_value": -5000000,
                 "long_name": "geolocated y (along track) coordinate of detector FOV centre",
                 "scale_factor": 1.0,
@@ -51896,7 +51692,6 @@
           "members": {
             "columns": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "columns of image oblique view"
               },
               "chunk_grid": {
@@ -51937,7 +51732,6 @@
               "attributes": {
                 "_FillValue": -32768,
                 "coordinates": "latitude longitude x y",
-                "dtype": "<i2",
                 "fill_value": -32768,
                 "long_name": "surface elevation of detector FOV centre above reference ellipsoid",
                 "short_name": "elevation_ioblique",
@@ -52054,7 +51848,6 @@
             "latitude": {
               "attributes": {
                 "add_offset": 0.0,
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "latitude of detector FOV centre on the earth's surface",
                 "scale_factor": 1e-06,
@@ -52113,7 +51906,6 @@
             "longitude": {
               "attributes": {
                 "add_offset": 0.0,
-                "dtype": "<i4",
                 "fill_value": -2147483648,
                 "long_name": "longitude of detector FOV centre on the earth's surface",
                 "scale_factor": 1e-06,
@@ -52174,7 +51966,6 @@
               "members": {
                 "columns": {
                   "attributes": {
-                    "dtype": "<i8",
                     "long_name": "columns of image oblique view"
                   },
                   "chunk_grid": {
@@ -52214,7 +52005,6 @@
                 "elevation_io": {
                   "attributes": {
                     "_FillValue": -32768,
-                    "dtype": "<i2",
                     "fill_value": -32768,
                     "long_name": "surface elevation of detector FOV centre above reference ellipsoid",
                     "short_name": "elevation_io",
@@ -52447,7 +52237,6 @@
                 },
                 "rows": {
                   "attributes": {
-                    "dtype": "<i8",
                     "long_name": "rows of image oblique view"
                   },
                   "chunk_grid": {
@@ -52658,7 +52447,6 @@
                 "x_io": {
                   "attributes": {
                     "_FillValue": -1000000,
-                    "dtype": "<i4",
                     "fill_value": -1000000,
                     "long_name": "geolocated x (across track) coordinate of detector FOV centre",
                     "short_name": "x_io",
@@ -52716,7 +52504,6 @@
                 "y_io": {
                   "attributes": {
                     "_FillValue": -5000000,
-                    "dtype": "<i4",
                     "fill_value": -5000000,
                     "long_name": "geolocated y (along track) coordinate of detector FOV centre",
                     "short_name": "y_io",
@@ -52777,7 +52564,6 @@
             },
             "rows": {
               "attributes": {
-                "dtype": "<i8",
                 "long_name": "rows of image oblique view"
               },
               "chunk_grid": {
@@ -52991,7 +52777,6 @@
             "x": {
               "attributes": {
                 "add_offset": 0.0,
-                "dtype": "<i4",
                 "fill_value": -1000000,
                 "long_name": "geolocated x (across track) coordinate of detector FOV centre",
                 "scale_factor": 1.0,
@@ -53049,7 +52834,6 @@
             "y": {
               "attributes": {
                 "add_offset": 0.0,
-                "dtype": "<i4",
                 "fill_value": -5000000,
                 "long_name": "geolocated y (along track) coordinate of detector FOV centre",
                 "scale_factor": 1.0,
@@ -53120,7 +52904,6 @@
           "members": {
             "cloud_an": {
               "attributes": {
-                "dtype": "<u2",
                 "flag_masks": [
                   1,
                   2,
@@ -53192,7 +52975,6 @@
             },
             "confidence_an": {
               "attributes": {
-                "dtype": "<u2",
                 "flag_masks": [
                   1,
                   2,
@@ -53267,7 +53049,6 @@
               "members": {
                 "cloud": {
                   "attributes": {
-                    "dtype": "<u2",
                     "flag_masks": [
                       1,
                       2,
@@ -53339,7 +53120,6 @@
                 },
                 "confidence": {
                   "attributes": {
-                    "dtype": "<u2",
                     "flag_masks": [
                       1,
                       2,
@@ -53411,7 +53191,6 @@
                 },
                 "pointing": {
                   "attributes": {
-                    "dtype": "<u1",
                     "flag_masks": [
                       1,
                       2,
@@ -53472,7 +53251,6 @@
                 },
                 "s1_exception": {
                   "attributes": {
-                    "dtype": "<u1",
                     "flag_masks": [
                       1,
                       2,
@@ -53534,7 +53312,6 @@
                 },
                 "s2_exception": {
                   "attributes": {
-                    "dtype": "<u1",
                     "flag_masks": [
                       1,
                       2,
@@ -53596,7 +53373,6 @@
                 },
                 "s3_exception": {
                   "attributes": {
-                    "dtype": "<u1",
                     "flag_masks": [
                       1,
                       2,
@@ -53658,7 +53434,6 @@
                 },
                 "s4_exception": {
                   "attributes": {
-                    "dtype": "<u1",
                     "flag_masks": [
                       1,
                       2,
@@ -53720,7 +53495,6 @@
                 },
                 "s5_exception": {
                   "attributes": {
-                    "dtype": "<u1",
                     "flag_masks": [
                       1,
                       2,
@@ -53782,7 +53556,6 @@
                 },
                 "s6_exception": {
                   "attributes": {
-                    "dtype": "<u1",
                     "flag_masks": [
                       1,
                       2,
@@ -53848,7 +53621,6 @@
             },
             "pointing_an": {
               "attributes": {
-                "dtype": "<u1",
                 "flag_masks": [
                   1,
                   2,
@@ -53909,7 +53681,6 @@
             },
             "s1_exception_an": {
               "attributes": {
-                "dtype": "<u1",
                 "flag_masks": [
                   1,
                   2,
@@ -53971,7 +53742,6 @@
             },
             "s2_exception_an": {
               "attributes": {
-                "dtype": "<u1",
                 "flag_masks": [
                   1,
                   2,
@@ -54032,7 +53802,6 @@
             },
             "s3_exception_an": {
               "attributes": {
-                "dtype": "<u1",
                 "flag_masks": [
                   1,
                   2,
@@ -54093,7 +53862,6 @@
             },
             "s4_exception_an": {
               "attributes": {
-                "dtype": "<u1",
                 "flag_masks": [
                   1,
                   2,
@@ -54154,7 +53922,6 @@
             },
             "s5_exception_an": {
               "attributes": {
-                "dtype": "<u1",
                 "flag_masks": [
                   1,
                   2,
@@ -54215,7 +53982,6 @@
             },
             "s6_exception_an": {
               "attributes": {
-                "dtype": "<u1",
                 "flag_masks": [
                   1,
                   2,
@@ -54283,7 +54049,6 @@
           "members": {
             "cloud_ao": {
               "attributes": {
-                "dtype": "<u2",
                 "flag_masks": [
                   1,
                   2,
@@ -54355,7 +54120,6 @@
             },
             "confidence_ao": {
               "attributes": {
-                "dtype": "<u2",
                 "flag_masks": [
                   1,
                   2,
@@ -54430,7 +54194,6 @@
               "members": {
                 "cloud": {
                   "attributes": {
-                    "dtype": "<u2",
                     "flag_masks": [
                       1,
                       2,
@@ -54502,7 +54265,6 @@
                 },
                 "confidence": {
                   "attributes": {
-                    "dtype": "<u2",
                     "flag_masks": [
                       1,
                       2,
@@ -54574,7 +54336,6 @@
                 },
                 "pointing": {
                   "attributes": {
-                    "dtype": "<u1",
                     "flag_masks": [
                       1,
                       2,
@@ -54635,7 +54396,6 @@
                 },
                 "s1_exception": {
                   "attributes": {
-                    "dtype": "<u1",
                     "flag_masks": [
                       1,
                       2,
@@ -54697,7 +54457,6 @@
                 },
                 "s2_exception": {
                   "attributes": {
-                    "dtype": "<u1",
                     "flag_masks": [
                       1,
                       2,
@@ -54759,7 +54518,6 @@
                 },
                 "s3_exception": {
                   "attributes": {
-                    "dtype": "<u1",
                     "flag_masks": [
                       1,
                       2,
@@ -54821,7 +54579,6 @@
                 },
                 "s4_exception": {
                   "attributes": {
-                    "dtype": "<u1",
                     "flag_masks": [
                       1,
                       2,
@@ -54883,7 +54640,6 @@
                 },
                 "s5_exception": {
                   "attributes": {
-                    "dtype": "<u1",
                     "flag_masks": [
                       1,
                       2,
@@ -54945,7 +54701,6 @@
                 },
                 "s6_exception": {
                   "attributes": {
-                    "dtype": "<u1",
                     "flag_masks": [
                       1,
                       2,
@@ -55011,7 +54766,6 @@
             },
             "pointing_ao": {
               "attributes": {
-                "dtype": "<u1",
                 "flag_masks": [
                   1,
                   2,
@@ -55072,7 +54826,6 @@
             },
             "s1_exception_ao": {
               "attributes": {
-                "dtype": "<u1",
                 "flag_masks": [
                   1,
                   2,
@@ -55133,7 +54886,6 @@
             },
             "s2_exception_ao": {
               "attributes": {
-                "dtype": "<u1",
                 "flag_masks": [
                   1,
                   2,
@@ -55194,7 +54946,6 @@
             },
             "s3_exception_ao": {
               "attributes": {
-                "dtype": "<u1",
                 "flag_masks": [
                   1,
                   2,
@@ -55255,7 +55006,6 @@
             },
             "s4_exception_ao": {
               "attributes": {
-                "dtype": "<u1",
                 "flag_masks": [
                   1,
                   2,
@@ -55316,7 +55066,6 @@
             },
             "s5_exception_ao": {
               "attributes": {
-                "dtype": "<u1",
                 "flag_masks": [
                   1,
                   2,
@@ -55377,7 +55126,6 @@
             },
             "s6_exception_ao": {
               "attributes": {
-                "dtype": "<u1",
                 "flag_masks": [
                   1,
                   2,
@@ -55445,7 +55193,6 @@
           "members": {
             "cloud_bn": {
               "attributes": {
-                "dtype": "<u2",
                 "flag_masks": [
                   1,
                   2,
@@ -55517,7 +55264,6 @@
             },
             "confidence_bn": {
               "attributes": {
-                "dtype": "<u2",
                 "flag_masks": [
                   1,
                   2,
@@ -55592,7 +55338,6 @@
               "members": {
                 "cloud": {
                   "attributes": {
-                    "dtype": "<u2",
                     "flag_masks": [
                       1,
                       2,
@@ -55664,7 +55409,6 @@
                 },
                 "confidence": {
                   "attributes": {
-                    "dtype": "<u2",
                     "flag_masks": [
                       1,
                       2,
@@ -55736,7 +55480,6 @@
                 },
                 "pointing": {
                   "attributes": {
-                    "dtype": "<u1",
                     "flag_masks": [
                       1,
                       2,
@@ -55797,7 +55540,6 @@
                 },
                 "s4_exception": {
                   "attributes": {
-                    "dtype": "<u1",
                     "flag_masks": [
                       1,
                       2,
@@ -55859,7 +55601,6 @@
                 },
                 "s5_exception": {
                   "attributes": {
-                    "dtype": "<u1",
                     "flag_masks": [
                       1,
                       2,
@@ -55921,7 +55662,6 @@
                 },
                 "s6_exception": {
                   "attributes": {
-                    "dtype": "<u1",
                     "flag_masks": [
                       1,
                       2,
@@ -55987,7 +55727,6 @@
             },
             "pointing_bn": {
               "attributes": {
-                "dtype": "<u1",
                 "flag_masks": [
                   1,
                   2,
@@ -56048,7 +55787,6 @@
             },
             "s4_exception_bn": {
               "attributes": {
-                "dtype": "<u1",
                 "flag_masks": [
                   1,
                   2,
@@ -56109,7 +55847,6 @@
             },
             "s5_exception_bn": {
               "attributes": {
-                "dtype": "<u1",
                 "flag_masks": [
                   1,
                   2,
@@ -56170,7 +55907,6 @@
             },
             "s6_exception_bn": {
               "attributes": {
-                "dtype": "<u1",
                 "flag_masks": [
                   1,
                   2,
@@ -56238,7 +55974,6 @@
           "members": {
             "cloud_bo": {
               "attributes": {
-                "dtype": "<u2",
                 "flag_masks": [
                   1,
                   2,
@@ -56310,7 +56045,6 @@
             },
             "confidence_bo": {
               "attributes": {
-                "dtype": "<u2",
                 "flag_masks": [
                   1,
                   2,
@@ -56385,7 +56119,6 @@
               "members": {
                 "cloud": {
                   "attributes": {
-                    "dtype": "<u2",
                     "flag_masks": [
                       1,
                       2,
@@ -56457,7 +56190,6 @@
                 },
                 "confidence": {
                   "attributes": {
-                    "dtype": "<u2",
                     "flag_masks": [
                       1,
                       2,
@@ -56529,7 +56261,6 @@
                 },
                 "pointing": {
                   "attributes": {
-                    "dtype": "<u1",
                     "flag_masks": [
                       1,
                       2,
@@ -56590,7 +56321,6 @@
                 },
                 "s4_exception": {
                   "attributes": {
-                    "dtype": "<u1",
                     "flag_masks": [
                       1,
                       2,
@@ -56652,7 +56382,6 @@
                 },
                 "s5_exception": {
                   "attributes": {
-                    "dtype": "<u1",
                     "flag_masks": [
                       1,
                       2,
@@ -56714,7 +56443,6 @@
                 },
                 "s6_exception": {
                   "attributes": {
-                    "dtype": "<u1",
                     "flag_masks": [
                       1,
                       2,
@@ -56780,7 +56508,6 @@
             },
             "pointing_bo": {
               "attributes": {
-                "dtype": "<u1",
                 "flag_masks": [
                   1,
                   2,
@@ -56841,7 +56568,6 @@
             },
             "s4_exception_bo": {
               "attributes": {
-                "dtype": "<u1",
                 "flag_masks": [
                   1,
                   2,
@@ -56902,7 +56628,6 @@
             },
             "s5_exception_bo": {
               "attributes": {
-                "dtype": "<u1",
                 "flag_masks": [
                   1,
                   2,
@@ -56963,7 +56688,6 @@
             },
             "s6_exception_bo": {
               "attributes": {
-                "dtype": "<u1",
                 "flag_masks": [
                   1,
                   2,
@@ -57031,7 +56755,6 @@
           "members": {
             "cloud_fn": {
               "attributes": {
-                "dtype": "<u2",
                 "flag_masks": [
                   1,
                   2,
@@ -57103,7 +56826,6 @@
             },
             "confidence_fn": {
               "attributes": {
-                "dtype": "<u2",
                 "flag_masks": [
                   1,
                   2,
@@ -57175,7 +56897,6 @@
             },
             "f1_exception_fn": {
               "attributes": {
-                "dtype": "<u1",
                 "flag_masks": [
                   1,
                   2,
@@ -57240,7 +56961,6 @@
               "members": {
                 "cloud": {
                   "attributes": {
-                    "dtype": "<u2",
                     "flag_masks": [
                       1,
                       2,
@@ -57312,7 +57032,6 @@
                 },
                 "confidence": {
                   "attributes": {
-                    "dtype": "<u2",
                     "flag_masks": [
                       1,
                       2,
@@ -57384,7 +57103,6 @@
                 },
                 "f1_exception": {
                   "attributes": {
-                    "dtype": "<u1",
                     "flag_masks": [
                       1,
                       2,
@@ -57446,7 +57164,6 @@
                 },
                 "pointing": {
                   "attributes": {
-                    "dtype": "<u1",
                     "flag_masks": [
                       1,
                       2,
@@ -57511,7 +57228,6 @@
             },
             "pointing_fn": {
               "attributes": {
-                "dtype": "<u1",
                 "flag_masks": [
                   1,
                   2,
@@ -57579,7 +57295,6 @@
           "members": {
             "cloud_fo": {
               "attributes": {
-                "dtype": "<u2",
                 "flag_masks": [
                   1,
                   2,
@@ -57651,7 +57366,6 @@
             },
             "confidence_fo": {
               "attributes": {
-                "dtype": "<u2",
                 "flag_masks": [
                   1,
                   2,
@@ -57723,7 +57437,6 @@
             },
             "f1_exception_fo": {
               "attributes": {
-                "dtype": "<u1",
                 "flag_masks": [
                   1,
                   2,
@@ -57788,7 +57501,6 @@
               "members": {
                 "cloud": {
                   "attributes": {
-                    "dtype": "<u2",
                     "flag_masks": [
                       1,
                       2,
@@ -57860,7 +57572,6 @@
                 },
                 "confidence": {
                   "attributes": {
-                    "dtype": "<u2",
                     "flag_masks": [
                       1,
                       2,
@@ -57932,7 +57643,6 @@
                 },
                 "f1_exception": {
                   "attributes": {
-                    "dtype": "<u1",
                     "flag_masks": [
                       1,
                       2,
@@ -57994,7 +57704,6 @@
                 },
                 "pointing": {
                   "attributes": {
-                    "dtype": "<u1",
                     "flag_masks": [
                       1,
                       2,
@@ -58059,7 +57768,6 @@
             },
             "pointing_fo": {
               "attributes": {
-                "dtype": "<u1",
                 "flag_masks": [
                   1,
                   2,
@@ -58127,7 +57835,6 @@
           "members": {
             "cloud_in": {
               "attributes": {
-                "dtype": "<u2",
                 "flag_masks": [
                   1,
                   2,
@@ -58199,7 +57906,6 @@
             },
             "confidence_in": {
               "attributes": {
-                "dtype": "<u2",
                 "flag_masks": [
                   1,
                   2,
@@ -58271,7 +57977,6 @@
             },
             "f2_exception_in": {
               "attributes": {
-                "dtype": "<u1",
                 "flag_masks": [
                   1,
                   2,
@@ -58336,7 +58041,6 @@
               "members": {
                 "cloud": {
                   "attributes": {
-                    "dtype": "<u2",
                     "flag_masks": [
                       1,
                       2,
@@ -58408,7 +58112,6 @@
                 },
                 "confidence": {
                   "attributes": {
-                    "dtype": "<u2",
                     "flag_masks": [
                       1,
                       2,
@@ -58480,7 +58183,6 @@
                 },
                 "f2_exception": {
                   "attributes": {
-                    "dtype": "<u1",
                     "flag_masks": [
                       1,
                       2,
@@ -58542,7 +58244,6 @@
                 },
                 "pointing": {
                   "attributes": {
-                    "dtype": "<u1",
                     "flag_masks": [
                       1,
                       2,
@@ -58603,7 +58304,6 @@
                 },
                 "s7_exception": {
                   "attributes": {
-                    "dtype": "<u1",
                     "flag_masks": [
                       1,
                       2,
@@ -58665,7 +58365,6 @@
                 },
                 "s8_exception": {
                   "attributes": {
-                    "dtype": "<u1",
                     "flag_masks": [
                       1,
                       2,
@@ -58727,7 +58426,6 @@
                 },
                 "s9_exception": {
                   "attributes": {
-                    "dtype": "<u1",
                     "flag_masks": [
                       1,
                       2,
@@ -58793,7 +58491,6 @@
             },
             "pointing_in": {
               "attributes": {
-                "dtype": "<u1",
                 "flag_masks": [
                   1,
                   2,
@@ -58854,7 +58551,6 @@
             },
             "s7_exception_in": {
               "attributes": {
-                "dtype": "<u1",
                 "flag_masks": [
                   1,
                   2,
@@ -58916,7 +58612,6 @@
             },
             "s8_exception_in": {
               "attributes": {
-                "dtype": "<u1",
                 "flag_masks": [
                   1,
                   2,
@@ -58978,7 +58673,6 @@
             },
             "s9_exception_in": {
               "attributes": {
-                "dtype": "<u1",
                 "flag_masks": [
                   1,
                   2,
@@ -59047,7 +58741,6 @@
           "members": {
             "cloud_io": {
               "attributes": {
-                "dtype": "<u2",
                 "flag_masks": [
                   1,
                   2,
@@ -59119,7 +58812,6 @@
             },
             "confidence_io": {
               "attributes": {
-                "dtype": "<u2",
                 "flag_masks": [
                   1,
                   2,
@@ -59191,7 +58883,6 @@
             },
             "f2_exception_io": {
               "attributes": {
-                "dtype": "<u1",
                 "flag_masks": [
                   1,
                   2,
@@ -59256,7 +58947,6 @@
               "members": {
                 "cloud": {
                   "attributes": {
-                    "dtype": "<u2",
                     "flag_masks": [
                       1,
                       2,
@@ -59328,7 +59018,6 @@
                 },
                 "confidence": {
                   "attributes": {
-                    "dtype": "<u2",
                     "flag_masks": [
                       1,
                       2,
@@ -59400,7 +59089,6 @@
                 },
                 "f2_exception": {
                   "attributes": {
-                    "dtype": "<u1",
                     "flag_masks": [
                       1,
                       2,
@@ -59462,7 +59150,6 @@
                 },
                 "pointing": {
                   "attributes": {
-                    "dtype": "<u1",
                     "flag_masks": [
                       1,
                       2,
@@ -59523,7 +59210,6 @@
                 },
                 "s7_exception": {
                   "attributes": {
-                    "dtype": "<u1",
                     "flag_masks": [
                       1,
                       2,
@@ -59585,7 +59271,6 @@
                 },
                 "s8_exception": {
                   "attributes": {
-                    "dtype": "<u1",
                     "flag_masks": [
                       1,
                       2,
@@ -59647,7 +59332,6 @@
                 },
                 "s9_exception": {
                   "attributes": {
-                    "dtype": "<u1",
                     "flag_masks": [
                       1,
                       2,
@@ -59713,7 +59397,6 @@
             },
             "pointing_io": {
               "attributes": {
-                "dtype": "<u1",
                 "flag_masks": [
                   1,
                   2,
@@ -59774,7 +59457,6 @@
             },
             "s7_exception_io": {
               "attributes": {
-                "dtype": "<u1",
                 "flag_masks": [
                   1,
                   2,
@@ -59836,7 +59518,6 @@
             },
             "s8_exception_io": {
               "attributes": {
-                "dtype": "<u1",
                 "flag_masks": [
                   1,
                   2,
@@ -59898,7 +59579,6 @@
             },
             "s9_exception_io": {
               "attributes": {
-                "dtype": "<u1",
                 "flag_masks": [
                   1,
                   2,
