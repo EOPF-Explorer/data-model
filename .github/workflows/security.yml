@@ -2,9 +2,9 @@ name: Security Audit
 
 on:
   pull_request:
-    branches: [ main ]
+    branches: [ main, next ]
   push:
-    branches: [ main ]
+    branches: [ main, next ]
   # Catch advisories published since main last changed.
   schedule:
     - cron: '0 6 * * 1'
