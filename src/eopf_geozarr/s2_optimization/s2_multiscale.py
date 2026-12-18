@@ -136,7 +136,7 @@ _AUX_MULTISCALES: tuple[MultiscaleSpec, ...] = (
     ),
     MultiscaleSpec(
         base_path="/quality/atmosphere",
-        scale_levels=(10, 20, 60, 120, 360, 720),
+        scale_levels=(20, 60, 120, 360, 720),
         product_levels=frozenset({S2Type.L2A}),
     ),
     MultiscaleSpec(
