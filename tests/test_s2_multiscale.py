@@ -29,11 +29,9 @@ from eopf_geozarr.conversion.utils import (
 from eopf_geozarr.s2_optimization.s2_converter import convert_s2_optimized
 from eopf_geozarr.s2_optimization.s2_multiscale import (
     _AUX_MULTISCALES,
-    SCL_ATTRS,
     MultiscaleSpec,
     S2Type,
     _coarsen_variable,
-    _declare_scl_nodata,
     create_downsampled_resolution_group,
     create_multiscale_from_datatree,
     generic_multiscales,
@@ -819,6 +817,26 @@ def test_create_multiscale_keeps_source_scl_flag_attributes(
     source_attrs: dict[str, Any], tmp_path: pathlib.Path
 ) -> None:
     """The SCL flag attributes of the source win over `SCL_ATTRS`, on disk and at every level."""
+    SCL_VALUES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    SCL_LABELS = [
+        "NO_DATA",
+        "SATURATED_OR_DEFECTIVE",
+        "CAST_SHADOWS",
+        "CLOUD_SHADOWS",
+        "VEGETATION",
+        "NOT_VEGETATED",
+        "WATER",
+        "UNCLASSIFIED",
+        "CLOUD_MEDIUM_PROBABILITY",
+        "CLOUD_HIGH_PROBABILITY",
+        "THIN_CIRRUS",
+        "SNOW_ICE",
+    ]
+
+    SCL_ATTRS = {
+        "flag_values": SCL_VALUES,
+        "flag_meanings": SCL_LABELS,
+    }
     dt_input = _make_minimal_s2_datatree(raw=False)
     dt_input.name = "S2A_MSIL2A_20250811T112131"
     base_path = "conditions/mask/l2a_classification"
@@ -1062,21 +1080,6 @@ def test_coarsen_variable_classification(var_name: str, factor: int) -> None:
     np.testing.assert_array_equal(result["y"].values, block_centres)
     sampled = coords["x"][centre::factor]
     assert np.abs(sampled - block_centres).max() == (0 if factor % 2 else 0.5)
-
-
-@pytest.mark.parametrize(
-    ("attrs", "expected_fill"),
-    [({}, 0), ({"fill_value": 255}, None)],
-    ids=["undeclared", "declared"],
-)
-def test_declare_scl_nodata(attrs: dict, expected_fill: int | None) -> None:
-    """SCL gets its NO_DATA class as `_FillValue` only when the source declares no nodata."""
-    scl = xr.DataArray(np.zeros((2, 2), dtype="uint8"), dims=["y", "x"], attrs=attrs)
-    cld = xr.DataArray(np.zeros((2, 2), dtype="uint8"), dims=["y", "x"])
-    result = _declare_scl_nodata(xr.Dataset({"scl": scl, "cld": cld}))
-    assert result["scl"].encoding.get("_FillValue") == expected_fill
-    # 0 is a valid probability, so other variables are left alone.
-    assert "_FillValue" not in result["cld"].encoding
 
 
 def test_coarsen_variable_quality_mask() -> None:

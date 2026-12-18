@@ -32,40 +32,6 @@ if TYPE_CHECKING:
     from zarr_cm import MultiscalesAttrs, SpatialAttrs, Transform
 
 
-SCL_VALUES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
-SCL_LABELS = [
-    "NO_DATA",
-    "SATURATED_OR_DEFECTIVE",
-    "CAST_SHADOWS",
-    "CLOUD_SHADOWS",
-    "VEGETATION",
-    "NOT_VEGETATED",
-    "WATER",
-    "UNCLASSIFIED",
-    "CLOUD_MEDIUM_PROBABILITY",
-    "CLOUD_HIGH_PROBABILITY",
-    "THIN_CIRRUS",
-    "SNOW_ICE",
-]
-
-SCL_ATTRS = {
-    "flag_values": SCL_VALUES,
-    "flag_meanings": SCL_LABELS,
-}
-SCL_NODATA = SCL_VALUES[SCL_LABELS.index("NO_DATA")]
-
-
-def _declare_scl_nodata(dataset: xr.Dataset) -> xr.Dataset:
-    """Set the SCL NO_DATA class as `_FillValue` when the source declares no nodata value.
-
-    Not all products declare one on SCL (e.g. Zarr v2 products and the r60m SCL of
-    Zarr v3 products), but some clients require a CF `_FillValue`.
-    """
-    if "scl" in dataset.data_vars and encoding_utils.find_fill_value(dataset["scl"]) is None:
-        dataset["scl"].encoding["_FillValue"] = SCL_NODATA
-    return dataset
-
-
 class S2Type(StrEnum):
     L1C = "L1C"
     L2A = "L2A"
@@ -126,7 +92,6 @@ _AUX_MULTISCALES: tuple[MultiscaleSpec, ...] = (
     MultiscaleSpec(
         base_path="/conditions/mask/l2a_classification",
         scale_levels=(20, 60, 120, 360, 720),
-        additional_attributes=SCL_ATTRS,
         product_levels=frozenset({S2Type.L2A}),
     ),
     MultiscaleSpec(
@@ -323,7 +288,6 @@ def generic_multiscales(
 ) -> dict[str, Any]:
     base_path, scale_levels = spec.base_path, spec.scale_levels
     finest_dataset_key = spec.finest_key
-    additional_attributes = spec.additional_attributes
     # Create downsampled resolution groups
     if finest_dataset_key not in src_processed_groups:
         raise KeyError(
@@ -474,22 +438,6 @@ def generic_multiscales(
     conv = utils.build_convention_attrs(multiscales=ms, spatial=fine_base_spatial, crs=crs)
     parent_group.attrs.update(cast("dict[str, JSON]", conv))
 
-    # Add `additional_attributes` to every level in one place. The finest level and
-    # levels reused from the source were written before this function ran, so the
-    # arrays on disk are updated as well as the in-memory datasets. An attribute that
-    # the source already has is kept: for SCL, the CPM value wins when CPM adds it.
-    if additional_attributes is not None:
-        for level_path, level_ds in dst_processed_groups.items():
-            for data_var in level_ds.data_vars:
-                attrs = level_ds[data_var].attrs
-                for k, v in additional_attributes.items():
-                    attrs.setdefault(k, v)
-
-                level_array = output_group[f"{level_path.lstrip('/')}/{data_var}"]
-                level_array.attrs.update(
-                    cast("dict[str, JSON]", {k: attrs[k] for k in additional_attributes})
-                )
-
     # add it as none here to be recognized later and can be created as a zarr root with necessary metadata
     dst_processed_groups[base_path] = None
 
@@ -585,8 +533,7 @@ def create_multiscale_from_datatree(
             continue
 
         log.info("Copying original group", group_path=group_path)
-
-        dataset = _declare_scl_nodata(utils._rechunk_ds(base_dataset, spatial_chunk))
+        dataset = utils._rechunk_ds(base_dataset, spatial_chunk)
 
         # Determine if this is a measurement-related resolution group
         group_name = group_path.split("/")[-1]
