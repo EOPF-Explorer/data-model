@@ -3713,35 +3713,6 @@
                   "members": {
                     "scl": {
                       "attributes": {
-                        "_FillValue": 0,
-                        "flag_meanings": [
-                          "NO_DATA",
-                          "SATURATED_OR_DEFECTIVE",
-                          "CAST_SHADOWS",
-                          "CLOUD_SHADOWS",
-                          "VEGETATION",
-                          "NOT_VEGETATED",
-                          "WATER",
-                          "UNCLASSIFIED",
-                          "CLOUD_MEDIUM_PROBABILITY",
-                          "CLOUD_HIGH_PROBABILITY",
-                          "THIN_CIRRUS",
-                          "SNOW_ICE"
-                        ],
-                        "flag_values": [
-                          0,
-                          1,
-                          2,
-                          3,
-                          4,
-                          5,
-                          6,
-                          7,
-                          8,
-                          9,
-                          10,
-                          11
-                        ],
                         "grid_mapping": "spatial_ref",
                         "proj:bbox": [
                           600000.0,
@@ -3984,35 +3955,6 @@
                   "members": {
                     "scl": {
                       "attributes": {
-                        "_FillValue": 0,
-                        "flag_meanings": [
-                          "NO_DATA",
-                          "SATURATED_OR_DEFECTIVE",
-                          "CAST_SHADOWS",
-                          "CLOUD_SHADOWS",
-                          "VEGETATION",
-                          "NOT_VEGETATED",
-                          "WATER",
-                          "UNCLASSIFIED",
-                          "CLOUD_MEDIUM_PROBABILITY",
-                          "CLOUD_HIGH_PROBABILITY",
-                          "THIN_CIRRUS",
-                          "SNOW_ICE"
-                        ],
-                        "flag_values": [
-                          0,
-                          1,
-                          2,
-                          3,
-                          4,
-                          5,
-                          6,
-                          7,
-                          8,
-                          9,
-                          10,
-                          11
-                        ],
                         "grid_mapping": "spatial_ref",
                         "proj:bbox": [
                           600000.0,
@@ -4285,35 +4227,6 @@
                   "members": {
                     "scl": {
                       "attributes": {
-                        "_FillValue": 0,
-                        "flag_meanings": [
-                          "NO_DATA",
-                          "SATURATED_OR_DEFECTIVE",
-                          "CAST_SHADOWS",
-                          "CLOUD_SHADOWS",
-                          "VEGETATION",
-                          "NOT_VEGETATED",
-                          "WATER",
-                          "UNCLASSIFIED",
-                          "CLOUD_MEDIUM_PROBABILITY",
-                          "CLOUD_HIGH_PROBABILITY",
-                          "THIN_CIRRUS",
-                          "SNOW_ICE"
-                        ],
-                        "flag_values": [
-                          0,
-                          1,
-                          2,
-                          3,
-                          4,
-                          5,
-                          6,
-                          7,
-                          8,
-                          9,
-                          10,
-                          11
-                        ],
                         "grid_mapping": "spatial_ref",
                         "proj:bbox": [
                           600000.0,
@@ -4556,35 +4469,6 @@
                   "members": {
                     "scl": {
                       "attributes": {
-                        "_FillValue": 0,
-                        "flag_meanings": [
-                          "NO_DATA",
-                          "SATURATED_OR_DEFECTIVE",
-                          "CAST_SHADOWS",
-                          "CLOUD_SHADOWS",
-                          "VEGETATION",
-                          "NOT_VEGETATED",
-                          "WATER",
-                          "UNCLASSIFIED",
-                          "CLOUD_MEDIUM_PROBABILITY",
-                          "CLOUD_HIGH_PROBABILITY",
-                          "THIN_CIRRUS",
-                          "SNOW_ICE"
-                        ],
-                        "flag_values": [
-                          0,
-                          1,
-                          2,
-                          3,
-                          4,
-                          5,
-                          6,
-                          7,
-                          8,
-                          9,
-                          10,
-                          11
-                        ],
                         "grid_mapping": "spatial_ref",
                         "proj:bbox": [
                           600000.0,
@@ -4857,35 +4741,6 @@
                   "members": {
                     "scl": {
                       "attributes": {
-                        "_FillValue": 0,
-                        "flag_meanings": [
-                          "NO_DATA",
-                          "SATURATED_OR_DEFECTIVE",
-                          "CAST_SHADOWS",
-                          "CLOUD_SHADOWS",
-                          "VEGETATION",
-                          "NOT_VEGETATED",
-                          "WATER",
-                          "UNCLASSIFIED",
-                          "CLOUD_MEDIUM_PROBABILITY",
-                          "CLOUD_HIGH_PROBABILITY",
-                          "THIN_CIRRUS",
-                          "SNOW_ICE"
-                        ],
-                        "flag_values": [
-                          0,
-                          1,
-                          2,
-                          3,
-                          4,
-                          5,
-                          6,
-                          7,
-                          8,
-                          9,
-                          10,
-                          11
-                        ],
                         "grid_mapping": "spatial_ref",
                         "proj:bbox": [
                           600000.0,
@@ -13620,23 +13475,7 @@
             "multiscales": {
               "layout": [
                 {
-                  "asset": "r10m",
-                  "spatial:shape": [
-                    10980,
-                    10980
-                  ],
-                  "spatial:transform": [
-                    10.0,
-                    0.0,
-                    300000.0,
-                    0.0,
-                    -10.0,
-                    5000040.0
-                  ]
-                },
-                {
                   "asset": "r20m",
-                  "derived_from": "r10m",
                   "spatial:shape": [
                     5490,
                     5490
@@ -13648,17 +13487,7 @@
                     0.0,
                     -20.0,
                     5000040.0
-                  ],
-                  "transform": {
-                    "scale": [
-                      2,
-                      2
-                    ],
-                    "translation": [
-                      0.0,
-                      0.0
-                    ]
-                  }
+                  ]
                 },
                 {
                   "asset": "r60m",
@@ -13780,11 +13609,11 @@
             ],
             "spatial:registration": "pixel",
             "spatial:transform": [
-              10.0,
+              20.0,
               0.0,
               300000.0,
               0.0,
-              -10.0,
+              -20.0,
               5000040.0
             ],
             "zarr_conventions": [

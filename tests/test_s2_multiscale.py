@@ -29,11 +29,9 @@ from eopf_geozarr.conversion.utils import (
 from eopf_geozarr.s2_optimization.s2_converter import convert_s2_optimized
 from eopf_geozarr.s2_optimization.s2_multiscale import (
     _AUX_MULTISCALES,
-    SCL_ATTRS,
     MultiscaleSpec,
     S2Type,
     _coarsen_variable,
-    _declare_scl_nodata,
     create_downsampled_resolution_group,
     create_multiscale_from_datatree,
     generic_multiscales,
@@ -435,7 +433,6 @@ def test_create_multiscale_from_datatree(
         if not aux.applies_to(s2_type):
             continue
         base_path, finest_key, scale_levels = aux.base_path, aux.finest_key, aux.scale_levels
-        attrs = aux.additional_attributes
         base = base_path.lstrip("/")
         aux_group = observed_group[base]
         assert isinstance(aux_group, zarr.Group), f"missing auxiliary pyramid '{base}'"
@@ -455,9 +452,6 @@ def test_create_multiscale_from_datatree(
                 assert isinstance(level_array, zarr.Array)
                 assert isinstance(finest_array, zarr.Array)
                 assert level_array.dtype == finest_array.dtype, f"{base}/{level}/{name}: dtype"
-                if attrs is not None:
-                    for key, value in attrs.items():
-                        assert level_array.attrs[key] == value, f"{base}/{level}/{name}: {key}"
         layout = aux_group.attrs["multiscales"]["layout"]  # type: ignore[index, call-overload]
         assert [lo["asset"] for lo in layout] == level_names, f"{base}: layout assets"
 
@@ -805,20 +799,40 @@ def test_create_multiscale_reuses_native_aux_levels(tmp_path: pathlib.Path) -> N
         np.testing.assert_array_equal(ds[var_name].values, expected)
 
 
+SCL_ATTRS = {
+    "flag_values": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+    "flag_meanings": [
+        "no_data",
+        "saturated_defective",
+        "dark_features",
+        "cloud_shadows",
+        "vegetation",
+        "not_vegetated",
+        "water",
+        "unclassified",
+        "medium_proba_clouds",
+        "high_proba_clouds",
+        "thin_cirrus",
+        "snow_ice",
+    ],
+}
+
+
 @pytest.mark.parametrize(
     "source_attrs",
     [
         pytest.param({}, id="source-without-flags"),
         pytest.param(
-            {"flag_values": [0, 1], "flag_meanings": ["FROM_CPM_0", "FROM_CPM_1"]},
+            {"flag_values": SCL_ATTRS["flag_values"], "flag_meanings": SCL_ATTRS["flag_meanings"]},
             id="source-with-flags",
         ),
     ],
 )
-def test_create_multiscale_keeps_source_scl_flag_attributes(
+def test_create_multiscale_adds_no_source_scl_flag_attributes(
     source_attrs: dict[str, Any], tmp_path: pathlib.Path
 ) -> None:
-    """The SCL flag attributes of the source win over `SCL_ATTRS`, on disk and at every level."""
+    """No SCL flags are added to the datatree, if they are added they are kept as is."""
+
     dt_input = _make_minimal_s2_datatree(raw=False)
     dt_input.name = "S2A_MSIL2A_20250811T112131"
     base_path = "conditions/mask/l2a_classification"
@@ -838,10 +852,10 @@ def test_create_multiscale_keeps_source_scl_flag_attributes(
             crs=CRS.from_epsg(32632),
         )
 
-    expected = source_attrs or SCL_ATTRS
+    expected = source_attrs
     for level in ("r20m", "r60m", "r120m", "r360m", "r720m"):
         stored = output_group[f"{base_path}/{level}/scl"].attrs
-        assert {key: stored[key] for key in SCL_ATTRS} == expected, level
+        assert {key: stored[key] for key in SCL_ATTRS if key in stored} == expected, level
 
 
 def _convention_names(attrs: Mapping[str, Any]) -> set[str]:
@@ -930,14 +944,14 @@ def test_create_multiscale_declares_crs_on_conditions_groups(tmp_path: pathlib.P
 def test_create_multiscale_builds_atmosphere_pyramid(tmp_path: pathlib.Path) -> None:
     """`quality/atmosphere` (aot, wvp) gets a pyramid like the reflectance bands.
 
-    Its native r10m/r20m/r60m levels are reused, r120m/r360m/r720m are block means
+    Its native r20m/r60m levels are reused, r120m/r360m/r720m are block means
     of the level before them with nodata (0) skipped, and the parent group lists all
-    six levels in its `multiscales` layout.
+    five levels in its `multiscales` layout.
     """
     dt_input = _make_minimal_s2_datatree(raw=False)
     dt_input.name = "S2A_MSIL2A_20250811T112131"
     rng = np.random.default_rng(3)
-    for level, size in (("r10m", 120), ("r20m", 60), ("r60m", 20)):
+    for level, size in (("r20m", 60), ("r60m", 20)):
         coords = {"x": np.arange(float(size)), "y": np.arange(float(size))}
         variables = {}
         for name in ("aot", "wvp"):
@@ -969,7 +983,6 @@ def test_create_multiscale_builds_atmosphere_pyramid(tmp_path: pathlib.Path) -> 
     parent = zarr.open_group(output_path, path="quality/atmosphere", mode="r")
     multiscales: Any = parent.attrs["multiscales"]
     assert [lo["asset"] for lo in multiscales["layout"]] == [
-        "r10m",
         "r20m",
         "r60m",
         "r120m",
@@ -1062,21 +1075,6 @@ def test_coarsen_variable_classification(var_name: str, factor: int) -> None:
     np.testing.assert_array_equal(result["y"].values, block_centres)
     sampled = coords["x"][centre::factor]
     assert np.abs(sampled - block_centres).max() == (0 if factor % 2 else 0.5)
-
-
-@pytest.mark.parametrize(
-    ("attrs", "expected_fill"),
-    [({}, 0), ({"fill_value": 255}, None)],
-    ids=["undeclared", "declared"],
-)
-def test_declare_scl_nodata(attrs: dict, expected_fill: int | None) -> None:
-    """SCL gets its NO_DATA class as `_FillValue` only when the source declares no nodata."""
-    scl = xr.DataArray(np.zeros((2, 2), dtype="uint8"), dims=["y", "x"], attrs=attrs)
-    cld = xr.DataArray(np.zeros((2, 2), dtype="uint8"), dims=["y", "x"])
-    result = _declare_scl_nodata(xr.Dataset({"scl": scl, "cld": cld}))
-    assert result["scl"].encoding.get("_FillValue") == expected_fill
-    # 0 is a valid probability, so other variables are left alone.
-    assert "_FillValue" not in result["cld"].encoding
 
 
 def test_coarsen_variable_quality_mask() -> None:
@@ -1265,3 +1263,35 @@ def test_inject_missing_bands_default_injects_all() -> None:
     for band in ("b02", "b03", "b04", "b08", "b05", "b06"):
         assert band in result.data_vars, f"{band} missing from r60m"
         assert result[band].shape == (size_60m, size_60m)
+
+
+# CPM 3.1 associated changes
+def test_atmosphere_multiscale_starts_at_r20m() -> None:
+    """`quality/atmosphere` has no r10m level, so its pyramid starts at r20m."""
+    spec = next(s for s in _AUX_MULTISCALES if s.base_path == "/quality/atmosphere")
+    assert spec.finest_key == "r20m"
+    assert spec.scale_levels == (20, 60, 120, 360, 720)
+
+
+def test_generic_multiscales_does_not_add_scl_flag_attributes(tmp_path: pathlib.Path) -> None:
+    """SCL flag attributes come from CPM; the converter no longer adds its own."""
+    crs = CRS.from_epsg(32632)
+    size = 60  # r20m -> 20 px r60m -> 10 px r120m -> ...
+    scl = xr.Dataset(
+        {"scl": (["y", "x"], np.ones((size, size), dtype="uint8"))},
+        coords={
+            "x": 600000.0 + np.arange(size) * 20.0,
+            "y": 4900000.0 - np.arange(size) * 20.0,
+        },
+    )
+    r20m = write_dataset_geo_metadata(_rechunk_ds(scl, 1024), crs=crs)
+    spec = next(s for s in _AUX_MULTISCALES if s.base_path.endswith("l2a_classification"))
+    output_group = zarr.create_group(str(tmp_path / "out.zarr"))
+
+    with capture_logs():
+        generic_multiscales(spec, {"r20m": r20m}, output_group, spatial_chunk=1024, crs=crs)
+
+    for level in ("r60m", "r120m", "r360m", "r720m"):
+        attrs = output_group[f"{spec.base_path.lstrip('/')}/{level}/scl"].attrs
+        assert "flag_values" not in attrs, level
+        assert "flag_meanings" not in attrs, level
